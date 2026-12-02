@@ -19,8 +19,9 @@ and the [trusted builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/deve
 ```text
 extensions/<id>/       manifest.json, ui/ (TypeScript/React/CSS and tests), README.md
 marketplace/           static hub page (HTML, CSS, JS)
-stories/               Storybook fixture for the three extensions (type-checked only)
-scripts/               test, typecheck and hub build helpers
+stories/               Storybook fixtures for the three extensions
+.storybook/            Storybook config reusing the Vessel checkout's setup
+scripts/               test, typecheck, builder, Storybook and hub build helpers
 vessel-ref             Vessel-HQ commit used for the SDK, test setup and builder
 .github/               CI, Pages deployment and release workflows
 ```
@@ -35,28 +36,38 @@ dependencies, Vitest setup and trusted packer. There is no separate
 ```sh
 git clone https://github.com/TheModCraft-TMC/Vessel-HQ.git ../Vessel-HQ
 git -C ../Vessel-HQ checkout "$(cat vessel-ref)"
-pnpm --dir ../Vessel-HQ install --frozen-lockfile
+(cd ../Vessel-HQ && pnpm install --frozen-lockfile)
 export VESSEL_ROOT="$PWD/../Vessel-HQ"
 
 node scripts/typecheck.mjs          # tsc with Vessel's web-src/tsconfig.json
 node scripts/test.mjs               # Vitest; extra arguments go to vitest
 node scripts/build-marketplace.mjs  # writes dist/marketplace
+node scripts/storybook.mjs          # Storybook on http://localhost:6006
 ```
+
+`scripts/storybook.mjs` reuses `$VESSEL_ROOT/.storybook` (framework, Next
+config, aliases, global CSS, theme toolbar and MSW worker) and serves only
+`stories/`. Use `node scripts/storybook.mjs build` for a static copy in
+`dist/storybook`; other arguments go to Storybook.
 
 Every script also accepts `--vessel-root <path>`; a checkout at `./vessel`
 (as in CI) is used when neither is set. The scripts create a git-ignored
 `node_modules` link to `$VESSEL_ROOT/node_modules`.
 
-Pack one extension for manual upload:
+Pack one extension for manual upload. `scripts/builder.mjs` runs Vessel's
+`scripts/native-extensions/builder.mjs` (`digest`, `inspect` or `pack`) and
+fails unless it produced a digest, report or archive:
 
 ```sh
-node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" digest extensions/stack-gitops
-node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" pack extensions/stack-gitops /tmp/stack-gitops.vesselhq
+node scripts/builder.mjs digest extensions/stack-gitops
+node scripts/builder.mjs pack extensions/stack-gitops /tmp/stack-gitops.vesselhq
 ```
 
-After changing anything under `ui/`, write the new `digest` into the manifest's
-`packageDigest` and bump `version`. `README.md` and test files are not part of
-the package.
+Only shipped files need a new package identity. The package digest covers the
+`ui/` sources except tests (`*.test.ts[x]`, `*.spec.ts[x]`, `__tests__/`).
+After changing those sources, write the new `digest` into the manifest's
+`packageDigest` and bump `version`; after changing other `manifest.json`
+fields, bump `version`. Edits to tests or `README.md` need neither.
 
 ### Updating Vessel
 
@@ -85,8 +96,9 @@ git tag stack-gitops-v0.1.0
 git push origin stack-gitops-v0.1.0
 ```
 
-The [release workflow](.github/workflows/release.yml) checks that tag against
-the manifest, runs typecheck and tests, packs the extension with Vessel's
+The tagged commit must already be on `main`. The
+[release workflow](.github/workflows/release.yml) checks the tag against the
+manifest, runs typecheck and tests, packs the extension with Vessel's
 builder and creates a GitHub release with the `.vesselhq` file and
 `SHA256SUMS`. Versions with a suffix such as `0.5.0-beta.1` become
 prereleases. Vessel HQ application releases no longer include extension
