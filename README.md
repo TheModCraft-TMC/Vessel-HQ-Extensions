@@ -9,7 +9,11 @@ and the source of the [extension hub](https://themodcraft-tmc.github.io/Vessel-H
 | [stack-gitops](extensions/stack-gitops/README.md) | GitOps | Stack GitOps status and sync |
 | [stack-image-updates](extensions/stack-image-updates/README.md) | Images | Image update checks, redeploy and schedules |
 
-These sources were moved from `examples/native-extensions` in Vessel-HQ. How
+| [environment-summary](extensions/environment-summary/README.md) | Environment | Native page showing the current environment ID |
+| [environment-summary-service](extensions/environment-summary-service/README.md) | Environment | Environment summary plus a Go SDK reader for Linux |
+| [persistent-notes](extensions/persistent-notes/README.md) | Utilities | Shared notes with version checks and audit |
+
+These sources came from Vessel-HQ and the Vessel HQ Extension SDK. How
 packages are validated, uploaded, approved and compiled is documented in Vessel:
 [native extensions](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/docs/native-extensions.md)
 and the [trusted builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/scripts/native-extensions/README.md).
@@ -19,7 +23,7 @@ and the [trusted builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/deve
 ```text
 extensions/<id>/       manifest.json, ui/ (TypeScript/React/CSS and tests), README.md
 marketplace/           static hub page (HTML, CSS, JS)
-stories/               Storybook fixtures for the three extensions
+stories/               Storybook fixtures for stack delivery extensions
 .storybook/            Storybook config reusing the Vessel checkout's setup
 scripts/               test, typecheck, builder, Storybook and hub build helpers
 vessel-ref             Vessel-HQ commit used for the SDK, test setup and builder
@@ -63,11 +67,15 @@ node scripts/builder.mjs digest extensions/stack-gitops
 node scripts/builder.mjs pack extensions/stack-gitops /tmp/stack-gitops.vesselhq
 ```
 
-Only shipped files need a new package identity. The package digest covers the
-`ui/` sources except tests (`*.test.ts[x]`, `*.spec.ts[x]`, `__tests__/`).
-After changing those sources, write the new `digest` into the manifest's
-`packageDigest` and bump `version`; after changing other `manifest.json`
-fields, bump `version`. Edits to tests or `README.md` need neither.
+Service packages also require the Go version declared by their `backend-src/go.mod`.
+The builder stages declared Linux executables and computes the digest from their
+built bytes. Backend sources and dependencies stay in Git.
+
+The package digest covers the shipped UI and executables. Tests and README
+files do not affect package identity. When changing shipped files or manifest
+settings, bump the version. For UI-only packages, update the manifest's
+`packageDigest` with the output of the `digest` command. The builder fills
+that field during staging for service packages.
 
 ### Updating Vessel
 
