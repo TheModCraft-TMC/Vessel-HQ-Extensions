@@ -49,13 +49,17 @@ function prepareBackend() {
     throw new Error('Go packages require a manifest with Linux executable entrypoints');
   }
   if (manifest.ui) cpSync(path.join(source, 'ui'), path.join(temporary, 'ui'), { recursive: true });
+  const go = process.env.VESSEL_GO ?? '';
+  if (!path.isAbsolute(go) || !statSync(go).isFile()) {
+    throw new Error('Set VESSEL_GO to the absolute path of the Go executable');
+  }
   for (const [platform, entry] of entrypoints) {
     if (!['linux-amd64', 'linux-arm64'].includes(platform) || entry !== `backend/${platform}/extension`) {
       throw new Error(`Unsupported Go entrypoint for ${platform}`);
     }
     const output = path.join(temporary, entry);
     mkdirSync(path.dirname(output), { recursive: true });
-    const build = spawnSync('go', ['build', '-mod=readonly', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', output, '.'], {
+    const build = spawnSync(go, ['build', '-mod=readonly', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', output, '.'], {
       cwd: goSource,
       env: { ...process.env, GOWORK: 'off', CGO_ENABLED: '0', GOOS: 'linux', GOARCH: platform.slice(6) },
       stdio: 'inherit',

@@ -47,3 +47,6 @@ runs:
       with:
         go-version-file: extensions/environment-summary-service/backend-src/go.mod
         cache-dependency-path: extensions/environment-summary-service/backend-src/go.sum
+    - name: Set the trusted Go executable
+      shell: bash
+      run: echo "VESSEL_GO=$(command -v go)" >> "$GITHUB_ENV"

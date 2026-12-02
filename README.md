@@ -42,6 +42,7 @@ git clone https://github.com/TheModCraft-TMC/Vessel-HQ.git ../Vessel-HQ
 git -C ../Vessel-HQ checkout "$(cat vessel-ref)"
 (cd ../Vessel-HQ && pnpm install --frozen-lockfile)
 export VESSEL_ROOT="$PWD/../Vessel-HQ"
+export VESSEL_GO="$(command -v go)"
 
 node scripts/typecheck.mjs          # tsc with Vessel's web-src/tsconfig.json
 node scripts/test.mjs               # Vitest; extra arguments go to vitest
