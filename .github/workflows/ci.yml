@@ -29,3 +29,5 @@ jobs:
         run: node scripts/test.mjs --maxWorkers=4
       - name: Build the extension hub
         run: node scripts/build-marketplace.mjs
+      - name: Build Storybook
+        run: node scripts/storybook.mjs build --quiet

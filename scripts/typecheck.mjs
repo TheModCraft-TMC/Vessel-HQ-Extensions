@@ -19,7 +19,14 @@ writeFileSync(
       extends: path.join(vesselRoot, 'web-src/tsconfig.json'),
       // rootDir only affects emit; the program spans both checkouts.
       compilerOptions: { noEmit: true, incremental: false, plugins: [], rootDir: path.parse(repoRoot).root },
-      include: [path.join(vesselRoot, 'web-src/global.d.ts'), path.join(repoRoot, 'extensions'), path.join(repoRoot, 'stories')],
+      include: [
+        path.join(vesselRoot, 'web-src/global.d.ts'),
+        path.join(repoRoot, 'extensions'),
+        path.join(repoRoot, 'stories'),
+        path.join(repoRoot, '.storybook/main.ts'),
+        path.join(repoRoot, '.storybook/preview.tsx'),
+        path.join(repoRoot, '.storybook/vessel-storybook.d.ts'),
+      ],
     },
     null,
     2
