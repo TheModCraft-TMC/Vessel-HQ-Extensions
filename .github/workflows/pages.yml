@@ -24,6 +24,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-vessel
+      - name: Type-check extensions and stories
+        run: node scripts/typecheck.mjs
       - name: Test extensions
         run: node scripts/test.mjs --maxWorkers=4
       - name: Build the extension hub
