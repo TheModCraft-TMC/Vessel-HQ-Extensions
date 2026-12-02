@@ -1,6 +1,7 @@
 name: Release extension
 
-# Push a tag named <extension-id>-v<manifest version>, e.g. stack-gitops-v0.1.0.
+# Push a tag named <extension-id>-v<manifest version>, e.g. stack-gitops-v0.1.0,
+# on a commit that is already on main.
 on:
   push:
     tags: ['*-v[0-9]*']
@@ -13,30 +14,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     if: github.repository == 'TheModCraft-TMC/Vessel-HQ-Extensions'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: write
+    outputs:
+      name: ${{ steps.tag.outputs.name }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
     env:
       VESSEL_ROOT: ${{ github.workspace }}/vessel
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Require the tagged commit on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on main" >&2
+            exit 1
+          fi
       - name: Resolve the extension from the tag
         id: tag
         shell: bash
         run: |
           [[ "$GITHUB_REF_TYPE" == tag ]]
-          pattern='^([a-z0-9][a-z0-9-]*)-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$'
+          # Extension IDs follow Vessel's manifest rule: [a-z0-9][a-z0-9.-]*[a-z0-9], no "..".
+          pattern='^([a-z0-9][a-z0-9.-]*[a-z0-9])-v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$'
           [[ "$GITHUB_REF_NAME" =~ $pattern ]] || { echo "Tag must be <extension-id>-v<version>" >&2; exit 1; }
           id=${BASH_REMATCH[1]}
           version=${BASH_REMATCH[2]}
+          [[ "$id" != *..* ]] || { echo "Invalid extension ID $id" >&2; exit 1; }
           manifest="extensions/$id/manifest.json"
           [[ -f "$manifest" ]] || { echo "Unknown extension $id" >&2; exit 1; }
-          [[ "$(jq -r .id "$manifest")" == "$id" ]]
+          [[ "$(jq -r .id "$manifest")" == "$id" ]] || { echo "$manifest id is not $id" >&2; exit 1; }
           [[ "$(jq -r .version "$manifest")" == "$version" ]] || { echo "$manifest version is not $version" >&2; exit 1; }
           prerelease=false
           [[ "$version" == *-* ]] && prerelease=true
@@ -57,20 +69,39 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
         run: |
           mkdir -p dist/release
-          node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" pack "extensions/$ID" "dist/release/$ID-$VERSION.vesselhq"
+          node scripts/builder.mjs pack "extensions/$ID" "dist/release/$ID-$VERSION.vesselhq"
           (cd dist/release && sha256sum -- *.vesselhq > SHA256SUMS)
           {
             echo "Built with Vessel-HQ \`$(cat vessel-ref)\`."
             echo
             echo "Upload the \`.vesselhq\` file in Vessel HQ under **Extensions**, then review and approve its scopes."
             echo "See [extensions/$ID/README.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/extensions/$ID/README.md)."
-          } > dist/notes.md
+          } > dist/release/notes.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release
+          path: release
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NAME: ${{ steps.tag.outputs.name }}
-          VERSION: ${{ steps.tag.outputs.version }}
-          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          NAME: ${{ needs.build.outputs.name }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --prerelease="$PRERELEASE" --title "$NAME $VERSION" --notes-file dist/notes.md dist/release/*
+            --prerelease="$PRERELEASE" --title "$NAME $VERSION" --notes-file release/notes.md \
+            release/*.vesselhq release/SHA256SUMS

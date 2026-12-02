@@ -40,6 +40,9 @@ per-workload rolling policy or automatic rollback in this version. Deployment
 acceptance is distinct from successful completion. Start with monitor-only mode
 and verify your environment's deployment behavior before enabling automation.
 
-Pack and isolated-build through [the builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/scripts/native-extensions/README.md).
+From the repository root, pack with
+`node scripts/builder.mjs pack extensions/stack-image-updates <output>.vesselhq` and
+isolated-build through
+[the builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/scripts/native-extensions/README.md).
 No third-party Watchtower/Arcane daemon, Docker socket mount or backend binary is
 added by this extension.

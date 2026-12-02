@@ -20,6 +20,9 @@ webhook provisioning and independent reconciliation are future work. Existing
 Vessel source scheduling continues to own Git synchronization. Recorded commit
 alignment is not proof of runtime drift or application health.
 
-Pack and isolated-build through [the builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/scripts/native-extensions/README.md).
+From the repository root, pack with
+`node scripts/builder.mjs pack extensions/stack-gitops <output>.vesselhq` and
+isolated-build through
+[the builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/scripts/native-extensions/README.md).
 Upload, grants and compiled selection are separate steps; no backend executable
 or external service is installed by this package.

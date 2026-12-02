@@ -38,8 +38,8 @@ From the repository root, with `VESSEL_ROOT` set to a Vessel-HQ checkout:
 
 ```sh
 node scripts/test.mjs
-node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" inspect extensions/stack-network-overview
-node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" pack extensions/stack-network-overview /tmp/stack-network-overview.vesselhq
+node scripts/builder.mjs inspect extensions/stack-network-overview
+node scripts/builder.mjs pack extensions/stack-network-overview /tmp/stack-network-overview.vesselhq
 ```
 
 Use a new output path if the file already exists. Upload the `.vesselhq` package,
