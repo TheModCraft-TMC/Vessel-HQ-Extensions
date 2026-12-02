@@ -1,0 +1,98 @@
+# Vessel HQ Extensions
+
+Native extensions for [Vessel HQ](https://github.com/TheModCraft-TMC/Vessel-HQ)
+and the source of the [extension hub](https://themodcraft-tmc.github.io/Vessel-HQ-Extensions/).
+
+| Extension | Category | What it adds |
+| --- | --- | --- |
+| [stack-network-overview](extensions/stack-network-overview/README.md) | Networking | Stack resource tree, networks, traffic and Traefik routing |
+| [stack-gitops](extensions/stack-gitops/README.md) | GitOps | Stack GitOps status and sync |
+| [stack-image-updates](extensions/stack-image-updates/README.md) | Images | Image update checks, redeploy and schedules |
+
+These sources were moved from `examples/native-extensions` in Vessel-HQ. How
+packages are validated, uploaded, approved and compiled is documented in Vessel:
+[native extensions](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/docs/native-extensions.md)
+and the [trusted builder](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/scripts/native-extensions/README.md).
+
+## Layout
+
+```text
+extensions/<id>/       manifest.json, ui/ (TypeScript/React/CSS and tests), README.md
+marketplace/           static hub page (HTML, CSS, JS)
+stories/               Storybook fixture for the three extensions (type-checked only)
+scripts/               test, typecheck and hub build helpers
+vessel-ref             Vessel-HQ commit used for the SDK, test setup and builder
+.github/               CI, Pages deployment and release workflows
+```
+
+## Develop against a Vessel checkout
+
+Extensions import the host SDK (`@/core/native-extensions/sdk`) and test
+helpers (`@/core/native-extensions/test-support/*`) from Vessel, and use its
+dependencies, Vitest setup and trusted packer. There is no separate
+`package.json`; do not run `pnpm install` here.
+
+```sh
+git clone https://github.com/TheModCraft-TMC/Vessel-HQ.git ../Vessel-HQ
+git -C ../Vessel-HQ checkout "$(cat vessel-ref)"
+pnpm --dir ../Vessel-HQ install --frozen-lockfile
+export VESSEL_ROOT="$PWD/../Vessel-HQ"
+
+node scripts/typecheck.mjs          # tsc with Vessel's web-src/tsconfig.json
+node scripts/test.mjs               # Vitest; extra arguments go to vitest
+node scripts/build-marketplace.mjs  # writes dist/marketplace
+```
+
+Every script also accepts `--vessel-root <path>`; a checkout at `./vessel`
+(as in CI) is used when neither is set. The scripts create a git-ignored
+`node_modules` link to `$VESSEL_ROOT/node_modules`.
+
+Pack one extension for manual upload:
+
+```sh
+node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" digest extensions/stack-gitops
+node "$VESSEL_ROOT/scripts/native-extensions/builder.mjs" pack extensions/stack-gitops /tmp/stack-gitops.vesselhq
+```
+
+After changing anything under `ui/`, write the new `digest` into the manifest's
+`packageDigest` and bump `version`. `README.md` and test files are not part of
+the package.
+
+### Updating Vessel
+
+`vessel-ref` holds a full Vessel-HQ commit SHA. CI checks out exactly that
+commit. To move to a newer SDK or builder, update the SHA in a pull request and
+let CI run the tests and pack every extension against it.
+
+## Extension hub
+
+`node scripts/build-marketplace.mjs` packs every extension and writes
+`dist/marketplace` with the page, `catalog.json`, the `.vesselhq` files and
+their SHA-256 checksums. A new extension needs a category in
+`scripts/build-marketplace.mjs`; the build fails otherwise.
+
+The [Extension hub workflow](.github/workflows/pages.yml) runs on every push to
+`main` (or manually) and deploys to GitHub Pages. The repository's
+**Settings → Pages → Source** must be set to **GitHub Actions**.
+
+## Releases
+
+Push a tag named `<extension-id>-v<version>`, where the version equals the
+manifest's `version`:
+
+```sh
+git tag stack-gitops-v0.1.0
+git push origin stack-gitops-v0.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) checks that tag against
+the manifest, runs typecheck and tests, packs the extension with Vessel's
+builder and creates a GitHub release with the `.vesselhq` file and
+`SHA256SUMS`. Versions with a suffix such as `0.5.0-beta.1` become
+prereleases. Vessel HQ application releases no longer include extension
+packages.
+
+## License
+
+zlib license; see [LICENSE](LICENSE). Vessel HQ is a fork of Portainer
+Community Edition.

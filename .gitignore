@@ -1,0 +1,8 @@
+# Link to the Vessel checkout's dependencies (created by scripts/test.mjs and typecheck.mjs)
+/node_modules
+# Generated tsconfig and build output
+/.vessel/
+/dist/
+# Optional Vessel-HQ checkout used by CI and for local development
+/vessel/
+.DS_Store

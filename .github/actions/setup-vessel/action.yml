@@ -1,0 +1,30 @@
+name: Set up pinned Vessel HQ
+description: Checks out Vessel-HQ at the commit in vessel-ref into ./vessel and installs its frontend dependencies.
+
+runs:
+  using: composite
+  steps:
+    - name: Read pinned Vessel commit
+      id: ref
+      shell: bash
+      run: |
+        ref=$(tr -d '[:space:]' < vessel-ref)
+        [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || { echo "vessel-ref must contain a full commit SHA" >&2; exit 1; }
+        echo "sha=$ref" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: TheModCraft-TMC/Vessel-HQ
+        ref: ${{ steps.ref.outputs.sha }}
+        path: vessel
+        persist-credentials: false
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      with:
+        version: 10.26.2
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version-file: vessel/.node-version
+        cache: pnpm
+        cache-dependency-path: vessel/pnpm-lock.yaml
+    - name: Install Vessel frontend dependencies
+      shell: bash
+      run: pnpm --dir vessel install --frozen-lockfile
