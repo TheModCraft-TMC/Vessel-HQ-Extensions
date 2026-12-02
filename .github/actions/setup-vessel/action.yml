@@ -1,7 +1,7 @@
 name: Set up pinned Vessel HQ
 description: >-
   Checks out Vessel-HQ at the commit in vessel-ref into ./vessel, requires that
-  commit to be part of Vessel-HQ develop, and installs its frontend dependencies.
+  commit to be part of Vessel-HQ develop, and installs its frontend dependencies and the Go toolchain for service packages.
 
 runs:
   using: composite
@@ -43,3 +43,10 @@ runs:
       shell: bash
       working-directory: vessel
       run: pnpm install --frozen-lockfile
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      with:
+        go-version-file: extensions/environment-summary-service/backend-src/go.mod
+        cache-dependency-path: extensions/environment-summary-service/backend-src/go.sum
+    - name: Set the trusted Go executable
+      shell: bash
+      run: echo "VESSEL_GO=$(command -v go)" >> "$GITHUB_ENV"

@@ -12,11 +12,14 @@ const categories = {
   'stack-network-overview': 'Networking',
   'stack-gitops': 'GitOps',
   'stack-image-updates': 'Images',
+  'environment-summary': 'Environment',
+  'environment-summary-service': 'Environment',
+  'persistent-notes': 'Utilities',
 };
 const sourceBase = 'https://github.com/TheModCraft-TMC/Vessel-HQ-Extensions/blob/main/extensions';
 
 const vesselRoot = resolveVesselRoot(parseArgs().vesselRoot);
-const builder = path.join(vesselRoot, 'scripts/native-extensions/builder.mjs');
+const builder = path.join(repoRoot, 'scripts/builder.mjs');
 const output = path.join(repoRoot, 'dist/marketplace');
 const ids = listExtensions();
 const uncategorized = ids.filter((id) => !categories[id]);
@@ -34,7 +37,7 @@ try {
       throw new Error(`Invalid release identity for ${id}`);
     }
     const packagePath = path.join(scratch, `${id}-${manifest.version}.vesselhq`);
-    execFileSync(process.execPath, [builder, 'pack', source, packagePath], { stdio: 'inherit' });
+    execFileSync(process.execPath, [builder, '--vessel-root', vesselRoot, 'pack', source, packagePath], { stdio: 'inherit' });
     const bytes = await readFile(packagePath);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const archive = `packages/${id}-${manifest.version}-${sha256.slice(0, 12)}.vesselhq`;
