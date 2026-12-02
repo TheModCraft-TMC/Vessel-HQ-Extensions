@@ -1,5 +1,7 @@
 name: Set up pinned Vessel HQ
-description: Checks out Vessel-HQ at the commit in vessel-ref into ./vessel and installs its frontend dependencies.
+description: >-
+  Checks out Vessel-HQ at the commit in vessel-ref into ./vessel, requires that
+  commit to be part of Vessel-HQ develop, and installs its frontend dependencies.
 
 runs:
   using: composite
@@ -17,9 +19,21 @@ runs:
         ref: ${{ steps.ref.outputs.sha }}
         path: vessel
         persist-credentials: false
+    # GitHub also serves commits from forks by SHA through the upstream URL.
+    # Only trust a builder and SDK that were merged into Vessel-HQ develop.
+    - name: Require the pinned commit on Vessel-HQ develop
+      shell: bash
+      env:
+        REF: ${{ steps.ref.outputs.sha }}
+      run: |
+        git -C vessel fetch --quiet --no-tags --filter=blob:none --unshallow origin +refs/heads/develop:refs/remotes/origin/develop
+        if ! git -C vessel merge-base --is-ancestor "$REF" refs/remotes/origin/develop; then
+          echo "vessel-ref $REF is not an ancestor of TheModCraft-TMC/Vessel-HQ develop" >&2
+          exit 1
+        fi
     - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       with:
-        version: 10.26.2
+        package_json_file: vessel/package.json
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version-file: vessel/.node-version
@@ -27,4 +41,5 @@ runs:
         cache-dependency-path: vessel/pnpm-lock.yaml
     - name: Install Vessel frontend dependencies
       shell: bash
-      run: pnpm --dir vessel install --frozen-lockfile
+      working-directory: vessel
+      run: pnpm install --frozen-lockfile
