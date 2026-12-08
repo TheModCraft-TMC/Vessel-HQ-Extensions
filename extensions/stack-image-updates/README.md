@@ -6,6 +6,20 @@ confirmed manual action repulls the stack's current image references and
 redeploys through the existing stack handler, retaining Compose inputs,
 environment values and secret resolution.
 
+## Requirements
+
+Version 0.2.0 needs a Vessel HQ build that includes
+[#360](https://github.com/TheModCraft-TMC/Vessel-HQ/pull/360) (webhook alerts),
+[#361](https://github.com/TheModCraft-TMC/Vessel-HQ/pull/361) (rollback and
+pins) and [#364](https://github.com/TheModCraft-TMC/Vessel-HQ/pull/364) (a
+pinned-only repull answers "nothing to update" instead of a 409). On a build
+with #360 and #361 but without #364, the extension re-reads the stack once
+after such a 409 and treats it as nothing to update only when every unpinned
+service is unlabelled (manual) and current. Older builds do not report pins or
+webhooks.
+
+## Image updates
+
 The host can run opt-in background checks while the browser is closed. Configure
 monitor-only or automatic mode with a 5–1440 minute interval. The scheduler wakes
 once per minute; a due job checks at most 100 workloads with four concurrent
@@ -31,19 +45,25 @@ back to the image digest it ran before its last update. The service stays
 pinned to that digest until it is unpinned on the stack page. This extension
 shows pinned services as "Pinned (rolled back) — unpin on the stack page" and
 leaves them out of updates: a repull redeploys the other services and keeps
-pinned ones on their digest. When only pinned services have a newer digest, the
-host answers that no update is available and the extension reports that nothing
-was deployed. A rollback switches an automatic schedule to monitor-only; a save
-from a page loaded before that switch is refused, and the extension reloads the
-current schedule instead of overwriting it.
+pinned ones on their digest. When a pin exists and no other service has a newer
+digest, the repull is disabled. If the host still answers `nothing-to-update`
+(the stack changed after it was loaded), the extension reports that nothing was
+deployed. After any repull request the button stays disabled until **Refresh
+status**, so refused requests are not repeated.
+
+A rollback switches an automatic schedule to monitor-only. A save from a page
+loaded before that switch is refused with a 409; the extension reloads the
+current schedule and then says that the policy or approval changed, instead of
+overwriting it.
 
 ## Webhook notifications
 
 The schedule can send a webhook when a scheduled check (monitor-only or
 automatic) finds a new registry digest: one `POST` per repository and digest.
-The URL is write-only. The extension sends it only when you type one, sends an
-empty value when you choose **Remove webhook**, and clears the field after
-saving. Vessel stores it host-side and returns only whether one is configured.
+The URL is write-only. The extension checks that a typed value is an `http` or
+`https` URL, sends it only then, sends an empty value only when you choose
+**Remove webhook**, and clears the field after every save attempt (enter it
+again after an error). Vessel stores it host-side and returns only whether one is configured.
 Only `http` and `https` URLs with a public host are accepted; loopback, private
 and link-local addresses are refused. Payload, retries and delivery limits are
 described in
