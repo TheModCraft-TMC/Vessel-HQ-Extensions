@@ -164,6 +164,19 @@ function Fixture({
         return snapshot.current.automation as T;
       }
       if (
+        operation === 'stacks.images.update' &&
+        !snapshot.current.images.some(
+          (image) => image.policy !== 'pinned' && image.status === 'outdated'
+        )
+      )
+        // Like the host: only pinned services could change, nothing is deployed.
+        return {
+          outcome: 'nothing-to-update',
+          reason: 'pinned',
+          environmentId: 1,
+          stackId: 1,
+        } as T;
+      if (
         operation === 'stacks.gitops.sync' ||
         operation === 'stacks.images.update'
       ) {

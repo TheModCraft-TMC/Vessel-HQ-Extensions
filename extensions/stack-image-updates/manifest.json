@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "description": "Stack image updates with reviewed stack-scoped host operations.",
   "apiVersion": "v1",
-  "packageDigest": "sha256:a94bcd738be99089dfb6393ef07a584e87366c06190f6750468ddbdf245b3414",
+  "packageDigest": "sha256:2a46f6675cb92ca775bb5572d062a5182710b5bddd160013a457c1987419fa9b",
   "permissions": [
     {
       "capability": "ui.native",
