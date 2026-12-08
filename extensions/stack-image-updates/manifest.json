@@ -1,10 +1,10 @@
 {
   "id": "stack-image-updates",
   "name": "Stack image updates",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Stack image updates with reviewed stack-scoped host operations.",
   "apiVersion": "v1",
-  "packageDigest": "sha256:11515c3fabe4dd8a34a01b8a9853aafa6d433f07182f8b2f42a4d68098384ca5",
+  "packageDigest": "sha256:2a46f6675cb92ca775bb5572d062a5182710b5bddd160013a457c1987419fa9b",
   "permissions": [
     {
       "capability": "ui.native",
