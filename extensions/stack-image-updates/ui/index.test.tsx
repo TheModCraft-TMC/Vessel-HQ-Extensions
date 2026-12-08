@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { it, vi } from 'vitest';
 
@@ -138,44 +138,158 @@ it('has nothing to update when every service is pinned', async () => {
   ).toBeDisabled();
 });
 
-it('reports a 409 for pinned-only updates as nothing to do, not an error', async () => {
-  const images = [{ ...snapshot.images[0], status: 'updated' }, pinnedImage];
-  const invoke = mockHost(() => ({ ...snapshot, images }), {
-    'stacks.images.update': () => Promise.reject(hostError(409)),
-  });
-  render(<Extension context={stackContext} invoke={invoke} />);
+async function confirmRepull() {
   await userEvent.click(
     await screen.findByRole('button', { name: 'Repull and redeploy stack' })
   );
   await userEvent.click(
     screen.getByRole('button', { name: 'Confirm deployment' })
   );
+}
+const nothingToUpdate =
+  'No update available for the services that are not pinned. Nothing was deployed.';
+function imageReads(invoke: ReturnType<typeof vi.fn>) {
+  return invoke.mock.calls.filter(
+    ([operation]) => operation === 'stacks.images.read'
+  ).length;
+}
+
+it('disables the repull when only pinned services could change', async () => {
+  const invoke = mockHost(() => ({
+    ...snapshot,
+    images: [{ ...snapshot.images[0], status: 'updated' }, pinnedImage],
+  }));
+  render(<Extension context={stackContext} invoke={invoke} />);
   expect(
-    await screen.findByText(
-      'No update available for the services that are not pinned. Nothing was deployed.'
-    )
-  ).toBeVisible();
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect(
-    screen.getByRole('button', { name: 'Repull and redeploy stack' })
-  ).toBeEnabled();
+    await screen.findByRole('button', { name: 'Repull and redeploy stack' })
+  ).toBeDisabled();
+  expect(screen.getByText(/nothing to repull/)).toBeVisible();
 });
 
-it('keeps other 409s as errors when an unpinned service has an update', async () => {
+it('reports the host no-op outcome without re-reading and blocks repeats until refresh', async () => {
+  const invoke = mockHost(
+    () => ({ ...snapshot, images: [snapshot.images[0], pinnedImage] }),
+    {
+      'stacks.images.update': async () => ({
+        outcome: 'nothing-to-update',
+        reason: 'pinned',
+        ...stackContext,
+      }),
+    }
+  );
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await confirmRepull();
+  expect(await screen.findByText(nothingToUpdate)).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(imageReads(invoke)).toBe(1);
+  const repull = screen.getByRole('button', {
+    name: 'Repull and redeploy stack',
+  });
+  expect(repull).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Repull and redeploy stack' })
+    ).toBeEnabled()
+  );
+});
+
+it('treats a 409 as an error on current hosts when an unpinned service has an update', async () => {
   const invoke = mockHost(
     () => ({ ...snapshot, images: [snapshot.images[0], pinnedImage] }),
     { 'stacks.images.update': () => Promise.reject(hostError(409)) }
   );
   render(<Extension context={stackContext} invoke={invoke} />);
-  await userEvent.click(
-    await screen.findByRole('button', { name: 'Repull and redeploy stack' })
-  );
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Confirm deployment' })
-  );
+  await confirmRepull();
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Deployment was not confirmed'
   );
+  expect(screen.queryByText(nothingToUpdate)).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Repull and redeploy stack' })
+  ).toBeDisabled();
+});
+
+it('accepts an old host 409 as a no-op only after one fresh read shows nothing but pins', async () => {
+  let images = [snapshot.images[0], pinnedImage];
+  const invoke = mockHost(() => ({ ...snapshot, images }), {
+    'stacks.images.update': () => {
+      // Meanwhile the unpinned service was updated elsewhere.
+      images = [{ ...snapshot.images[0], status: 'updated' }, pinnedImage];
+      return Promise.reject(hostError(409));
+    },
+  });
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await confirmRepull();
+  expect(await screen.findByText(nothingToUpdate)).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(imageReads(invoke)).toBe(2);
+  expect(
+    screen.getByRole('button', { name: 'Repull and redeploy stack' })
+  ).toBeDisabled();
+});
+
+it('keeps an old host 409 an error when another policy blocks the stack', async () => {
+  let images = [snapshot.images[0], pinnedImage];
+  const invoke = mockHost(() => ({ ...snapshot, images }), {
+    'stacks.images.update': () => {
+      images = [
+        { ...snapshot.images[0], status: 'updated', policy: 'monitor-only' },
+        pinnedImage,
+      ];
+      return Promise.reject(hostError(409));
+    },
+  });
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await confirmRepull();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Deployment was not confirmed'
+  );
+  expect(screen.queryByText(nothingToUpdate)).toBeNull();
+});
+
+it('ignores a re-read that finishes after the user moved to another stack', async () => {
+  const otherContext = { ...stackContext, stackId: 3, stackName: 'other' };
+  let finishReRead: (value: unknown) => void = () => {};
+  let reads = 0;
+  const invoke = vi
+    .fn()
+    .mockImplementation(
+      async (operation: string, input: { stackId: number }) => {
+        if (operation === 'stacks.network.read')
+          return { ...networkGraph, stackId: input.stackId };
+        if (operation === 'stacks.images.update') throw hostError(409);
+        if (input.stackId === 3)
+          return {
+            ...snapshot,
+            stackId: 3,
+            name: 'other',
+            images: [{ ...snapshot.images[0], name: 'Other web' }],
+          };
+        reads += 1;
+        const stale = {
+          ...snapshot,
+          images: [{ ...snapshot.images[0], status: 'updated' }, pinnedImage],
+        };
+        return reads === 1
+          ? { ...snapshot, images: [snapshot.images[0], pinnedImage] }
+          : new Promise((resolve) => {
+              finishReRead = () => resolve(stale);
+            });
+      }
+    );
+  const { rerender } = render(
+    <Extension context={stackContext} invoke={invoke} />
+  );
+  await confirmRepull();
+  await waitFor(() => expect(reads).toBe(2));
+  rerender(<Extension context={otherContext} invoke={invoke} />);
+  expect(await screen.findByText('Other web')).toBeVisible();
+  await act(async () => finishReRead(undefined));
+  expect(screen.getByText('Other web')).toBeVisible();
+  expect(screen.queryByText('Db')).toBeNull();
+  expect(screen.queryByText(nothingToUpdate)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('sends a typed webhook URL once and does not keep it after submit', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type {
   NativeExtensionProps,
@@ -11,6 +11,7 @@ import styles from './index.module.css';
 const readOperation = 'stacks.images.read';
 const writeOperation = 'stacks.images.update';
 
+// Local until vessel-ref includes the SDK's `pinned` policy and StackImageUpdateResult.
 type ImageRow = Omit<StackDeliverySnapshot['images'][number], 'policy'> & {
   /** `pinned`: a stack-page rollback pinned the service to its previous digest. */
   policy: StackDeliverySnapshot['images'][number]['policy'] | 'pinned';
@@ -35,15 +36,30 @@ function errorStatus(error: unknown) {
     : undefined;
 }
 
-/** Mirrors the host: pinned services are skipped, the rest need a fresh digest. */
-function onlyPinnedOutdated(images: ImageRow[]) {
+/** `stacks.images.update` answers this (200) when only pinned services have an update. */
+function isNothingToUpdate(result: unknown) {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'outcome' in result &&
+    result.outcome === 'nothing-to-update'
+  );
+}
+
+/** A pin exists and no other service has a newer digest: a repull deploys nothing. */
+function onlyPinnedUpdates(images: ImageRow[]) {
   return (
     images.some((image) => image.policy === 'pinned') &&
-    !images.some(
-      (image) => image.policy !== 'pinned' && image.status === 'outdated'
+    images.every(
+      (image) =>
+        image.policy === 'pinned' ||
+        (image.policy === 'manual' && image.status !== 'outdated')
     )
   );
 }
+
+const nothingToUpdateMessage =
+  'No update available for the services that are not pinned. Nothing was deployed.';
 
 export default function Extension({ context, invoke }: NativeExtensionProps) {
   const [snapshot, setSnapshot] = useState<ImageSnapshot>();
@@ -57,6 +73,11 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
   const [blocked, setBlocked] = useState(false);
   const key = `${context.environmentId}:${context.stackId}`;
   const [loadedKey, setLoadedKey] = useState('');
+  // Async results apply only to the stack they were started for.
+  const currentKey = useRef(key);
+  useEffect(() => {
+    currentKey.current = key;
+  }, [key]);
   useEffect(() => {
     let disposed = false;
     setLoading(true);
@@ -103,36 +124,51 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
     setConfirm(false);
     setError('');
     setNotice('');
+    const started = key;
+    // Until refreshed, no second request: a refused or no-op repeat only adds
+    // failed calls to the runtime safety budget.
+    setBlocked(true);
     try {
-      await invoke(writeOperation, { ...context, version: data.version });
-      setNotice('Deployment accepted. Refresh status to follow the result.');
-      setBlocked(true);
+      const result = await invoke(writeOperation, {
+        ...context,
+        version: data.version,
+      });
+      if (currentKey.current !== started) return;
+      setNotice(
+        isNothingToUpdate(result)
+          ? nothingToUpdateMessage
+          : 'Deployment accepted. Refresh status to follow the result.'
+      );
     } catch (failure) {
-      if (errorStatus(failure) === 409 && (await nothingToUpdate())) {
-        setNotice(
-          'No update available for the services that are not pinned. Nothing was deployed.'
+      if (currentKey.current !== started) return;
+      if (
+        errorStatus(failure) === 409 &&
+        (await oldHostNothingToUpdate(started))
+      )
+        setNotice(nothingToUpdateMessage);
+      else if (currentKey.current === started)
+        setError(
+          'Deployment was not confirmed. Refresh status before retrying.'
         );
-        return;
-      }
-      setError('Deployment was not confirmed. Refresh status before retrying.');
-      setBlocked(true);
     } finally {
       setBusy(false);
     }
   }
-  /** A 409 for a stack with pinned services may only mean there is nothing to do. */
-  async function nothingToUpdate() {
-    if (!data?.images.some((image) => image.policy === 'pinned')) return false;
+  /**
+   * Hosts before the `nothing-to-update` outcome answered a 409 instead. Only
+   * then, re-read once and accept it if nothing but pinned services could change.
+   */
+  async function oldHostNothingToUpdate(started: string) {
     try {
       const fresh = await invoke<ImageSnapshot>(readOperation, context);
       if (
+        currentKey.current !== started ||
         fresh.environmentId !== context.environmentId ||
-        fresh.stackId !== context.stackId ||
-        !onlyPinnedOutdated(fresh.images)
+        fresh.stackId !== context.stackId
       )
         return false;
       setSnapshot(fresh);
-      return true;
+      return onlyPinnedUpdates(fresh.images);
     } catch {
       return false;
     }
@@ -140,6 +176,7 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
   const pinned = data?.images.some((image) => image.policy === 'pinned');
   const updatable = data?.images.filter((image) => image.policy !== 'pinned');
   const blockingPolicy = updatable?.some((image) => image.policy !== 'manual');
+  const nothingButPins = !!data && onlyPinnedUpdates(data.images);
   return (
     <section className={styles.root} aria-label="Stack image updates">
       <header className={styles.header}>
@@ -230,6 +267,8 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
               Rolled-back services stay pinned to their previous digest and are
               skipped by repulls and background updates. Unpin them on the stack
               page to update them again.
+              {nothingButPins &&
+                ' No other service has an update, so there is nothing to repull.'}
             </p>
           )}
           <AutomationPolicy
@@ -253,7 +292,8 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
                 blocked ||
                 data.status === 3 ||
                 !updatable?.length ||
-                blockingPolicy
+                blockingPolicy ||
+                nothingButPins
               }
               onClick={() => setConfirm(true)}
             >
