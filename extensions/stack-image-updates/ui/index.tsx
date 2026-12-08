@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import type {
   NativeExtensionProps,
@@ -398,6 +398,7 @@ function AutomationPolicy({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const webhookId = useId();
   const typed = webhookTarget(removeWebhook ? '' : webhook);
   const target = typed.value || '';
   const canSave = validInterval(interval) && !typed.invalid;
@@ -457,44 +458,53 @@ function AutomationPolicy({
           : 'Never'}{' '}
         · {policy?.lastOutcome || 'Not scheduled'}
       </p>
-      <fieldset disabled={busy}>
+      <fieldset className={styles.policy} disabled={busy}>
         <legend>Update policy</legend>
-        <label>
+        <div className={styles.row}>
+          <label>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+            />
+            Enable background checks
+          </label>
+          <label>
+            Mode{' '}
+            <select
+              value={mode}
+              onChange={(event) =>
+                setMode(event.target.value as 'monitor-only' | 'automatic')
+              }
+            >
+              <option value="monitor-only">Monitor only</option>
+              <option value="automatic">
+                Automatically repull outdated stacks
+              </option>
+            </select>
+          </label>
+          <label>
+            Interval in minutes{' '}
+            <input
+              type="number"
+              min={5}
+              max={1440}
+              value={interval}
+              onChange={(event) => setInterval(Number(event.target.value))}
+            />
+          </label>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor={`${webhookId}-url`}>Notification webhook</label>
           <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.target.checked)}
-          />
-          Enable background checks
-        </label>
-        <label>
-          Mode{' '}
-          <select
-            value={mode}
-            onChange={(event) =>
-              setMode(event.target.value as 'monitor-only' | 'automatic')
-            }
-          >
-            <option value="monitor-only">Monitor only</option>
-            <option value="automatic">
-              Automatically repull outdated stacks
-            </option>
-          </select>
-        </label>
-        <label>
-          Interval in minutes{' '}
-          <input
-            type="number"
-            min={5}
-            max={1440}
-            value={interval}
-            onChange={(event) => setInterval(Number(event.target.value))}
-          />
-        </label>
-        <label>
-          Notification webhook{' '}
-          <input
+            id={`${webhookId}-url`}
             type="url"
+            aria-describedby={
+              typed.invalid
+                ? `${webhookId}-error ${webhookId}-help`
+                : `${webhookId}-help`
+            }
+            aria-invalid={typed.invalid || undefined}
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
@@ -507,7 +517,17 @@ function AutomationPolicy({
             disabled={removeWebhook}
             onChange={(event) => setWebhook(event.target.value)}
           />
-        </label>
+          {typed.invalid && (
+            <p id={`${webhookId}-error`} role="alert">
+              Enter an http or https URL, or clear the field.
+            </p>
+          )}
+          <p id={`${webhookId}-help`} className={styles.help}>
+            {policy?.notifyConfigured
+              ? 'Webhook: configured. Scheduled checks send one notification per new image digest; the stored URL is not shown.'
+              : 'Webhook: not configured. Optional: scheduled checks send one notification per new image digest to a public http or https URL.'}
+          </p>
+        </div>
         {policy?.notifyConfigured && (
           <label>
             <input
@@ -518,24 +538,22 @@ function AutomationPolicy({
             Remove webhook
           </label>
         )}
-        {typed.invalid && (
-          <p role="alert">Enter an http or https URL, or clear the field.</p>
-        )}
-        <p>
-          {policy?.notifyConfigured
-            ? 'Webhook: configured. Scheduled checks send one notification per new image digest; the stored URL is not shown.'
-            : 'Webhook: not configured. Optional: scheduled checks send one notification per new image digest to a public http or https URL.'}
-        </p>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={!canSave}
-          onClick={() => setConfirm(true)}
-        >
-          Save background policy
-        </button>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={!canSave}
+            onClick={() => setConfirm(true)}
+          >
+            Save background policy
+          </button>
+        </div>
         {confirm && (
-          <div role="group" aria-label="Confirm background policy">
+          <div
+            className={styles.confirm}
+            role="group"
+            aria-label="Confirm background policy"
+          >
             <p>
               {enabled && mode === 'automatic'
                 ? 'Allow Vessel to restart this entire stack automatically when a registry digest changes?'

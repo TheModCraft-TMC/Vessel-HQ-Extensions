@@ -525,3 +525,13 @@ it('asks for the URL again when a save with a URL fails', async () => {
   );
   expect(screen.getByLabelText('Notification webhook')).toHaveDisplayValue('');
 });
+
+it('describes the webhook field with its help text and validation error', async () => {
+  const invoke = mockHost(() => snapshot);
+  render(<Extension context={stackContext} invoke={invoke} />);
+  const field = await screen.findByLabelText('Notification webhook');
+  expect(field).toHaveAccessibleDescription(/Webhook: not configured/);
+  await userEvent.type(field, 'ftp://hooks.example.com');
+  expect(field).toBeInvalid();
+  expect(field).toHaveAccessibleDescription(/^Enter an http or https URL/);
+});
