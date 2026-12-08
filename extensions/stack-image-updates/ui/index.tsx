@@ -22,9 +22,33 @@ type ImageSnapshot = Omit<StackDeliverySnapshot, 'images'> & {
 
 const pinnedLabel = 'Pinned (rolled back) — unpin on the stack page';
 const rejectedWebhookMessage =
-  'The webhook URL was not accepted. Use an http or https URL with a public host; local, private and link-local addresses are refused.';
+  'The webhook URL was not accepted. Use an http or https URL with a public host; local, private and link-local addresses are refused. Enter a corrected URL.';
 const policyConflictMessage =
-  'The background policy changed on the server, for example a rollback switched automatic updates to monitor only. The current policy was reloaded; review it before saving again.';
+  'The policy or the extension approval changed on the server; the current state was reloaded.';
+const webhookNotSaved = ' The webhook URL was not saved; enter it again.';
+
+// Go's strings.TrimSpace also strips U+0085, which String.prototype.trim keeps.
+const surroundingSpace = /^[\s\u0085]+|[\s\u0085]+$/g;
+
+/** The typed webhook target, or why it cannot be sent. Empty input sends nothing. */
+function webhookTarget(input: string) {
+  const value = input.replace(surroundingSpace, '');
+  if (!input) return { value: '' };
+  if (!value) return { invalid: true as const };
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.hostname
+      ? { value }
+      : { invalid: true as const };
+  } catch {
+    return { invalid: true as const };
+  }
+}
+
+function validInterval(minutes: number) {
+  return Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440;
+}
 
 /** Host operation errors carry only the HTTP status, never request or response data. */
 function errorStatus(error: unknown) {
@@ -73,6 +97,8 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
   const [blocked, setBlocked] = useState(false);
   const key = `${context.environmentId}:${context.stackId}`;
   const [loadedKey, setLoadedKey] = useState('');
+  // Shown once the reload after a refused schedule save has succeeded.
+  const noticeAfterReload = useRef('');
   // Async results apply only to the stack they were started for.
   const currentKey = useRef(key);
   useEffect(() => {
@@ -102,13 +128,16 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
         setNetwork(graph);
         setLoadedKey(key);
         setBlocked(false);
+        if (noticeAfterReload.current) setNotice(noticeAfterReload.current);
+        noticeAfterReload.current = '';
         return null;
       })
       .catch(() => {
-        if (!disposed)
-          setError(
-            'Unable to load this stack. Check its current extension grants and environment access.'
-          );
+        if (disposed) return;
+        noticeAfterReload.current = '';
+        setError(
+          'Unable to load this stack. Check its current extension grants and environment access.'
+        );
       })
       .finally(() => {
         if (!disposed) setLoading(false);
@@ -276,9 +305,15 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
             data={data}
             context={context}
             invoke={invoke}
-            onSaved={() => setAttempt((value) => value + 1)}
-            onConflict={() => {
-              setNotice(policyConflictMessage);
+            onSaved={() => {
+              noticeAfterReload.current = '';
+              setNotice('');
+              setAttempt((value) => value + 1);
+            }}
+            onConflict={(urlLost) => {
+              noticeAfterReload.current =
+                policyConflictMessage + (urlLost ? webhookNotSaved : '');
+              setNotice('');
               setAttempt((value) => value + 1);
             }}
           />
@@ -348,8 +383,8 @@ function AutomationPolicy({
   context: NativeExtensionProps['context'];
   invoke: NativeExtensionProps['invoke'];
   onSaved: () => void;
-  /** The stored policy changed since it was loaded; the caller reloads it. */
-  onConflict: () => void;
+  /** The stored policy or approval changed; the caller reloads it. */
+  onConflict: (urlLost: boolean) => void;
 }) {
   const policy = data.automation;
   const [enabled, setEnabled] = useState(policy?.enabled || false);
@@ -363,12 +398,16 @@ function AutomationPolicy({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const target = removeWebhook ? '' : webhook.trim();
+  const typed = webhookTarget(removeWebhook ? '' : webhook);
+  const target = typed.value || '';
+  const canSave = validInterval(interval) && !typed.invalid;
   async function save() {
+    if (!canSave) return;
     setBusy(true);
     setError('');
     // Keep the URL only for this request; it is never shown again.
     setWebhook('');
+    // "" removes the stored webhook, so it is sent only for "Remove webhook".
     const notify = removeWebhook
       ? { notifyWebhookUrl: '' }
       : target
@@ -389,12 +428,13 @@ function AutomationPolicy({
     } catch (failure) {
       const status = errorStatus(failure);
       if (status === 409) {
-        onConflict();
-      } else if (status === 400 && notify.notifyWebhookUrl) {
+        onConflict(!!target);
+      } else if (status === 400 && target) {
         setError(rejectedWebhookMessage);
       } else {
         setError(
-          'Unable to save the background policy. Refresh status and check the explicit automation grant.'
+          'Unable to save the background policy. Refresh status and check the explicit automation grant.' +
+            (target ? webhookNotSaved : '')
         );
       }
     } finally {
@@ -478,6 +518,9 @@ function AutomationPolicy({
             Remove webhook
           </label>
         )}
+        {typed.invalid && (
+          <p role="alert">Enter an http or https URL, or clear the field.</p>
+        )}
         <p>
           {policy?.notifyConfigured
             ? 'Webhook: configured. Scheduled checks send one notification per new image digest; the stored URL is not shown.'
@@ -486,9 +529,7 @@ function AutomationPolicy({
         <button
           type="button"
           className={styles.button}
-          disabled={
-            !Number.isInteger(interval) || interval < 5 || interval > 1440
-          }
+          disabled={!canSave}
           onClick={() => setConfirm(true)}
         >
           Save background policy
@@ -508,6 +549,7 @@ function AutomationPolicy({
             <button
               type="button"
               className={styles.button}
+              disabled={!canSave}
               onClick={() => void save()}
             >
               Confirm policy

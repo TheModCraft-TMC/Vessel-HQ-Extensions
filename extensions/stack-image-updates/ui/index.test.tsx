@@ -363,11 +363,19 @@ it('explains a refused webhook URL without showing it', async () => {
   );
   await saveSchedule();
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'local, private and link-local addresses are refused'
+    'local, private and link-local addresses are refused. Enter a corrected URL.'
   );
   expect(screen.getByLabelText('Notification webhook')).toHaveDisplayValue('');
   expect(document.body).not.toHaveTextContent('192.168.1.10');
 });
+
+const conflictNotice =
+  'The policy or the extension approval changed on the server; the current state was reloaded.';
+function configureCalls(invoke: ReturnType<typeof vi.fn>) {
+  return invoke.mock.calls.filter(
+    ([operation]) => operation === 'stacks.images.configure'
+  );
+}
 
 it('reloads instead of overwriting a schedule the host changed', async () => {
   let current = { ...automation, mode: 'automatic' };
@@ -382,16 +390,138 @@ it('reloads instead of overwriting a schedule the host changed', async () => {
   expect(await screen.findByLabelText('Mode')).toHaveDisplayValue(
     'Automatically repull outdated stacks'
   );
+  await userEvent.type(
+    screen.getByLabelText('Notification webhook'),
+    'https://hooks.example.com/abc'
+  );
   await saveSchedule();
-  expect(
-    await screen.findByText(/The background policy changed on the server/)
-  ).toBeVisible();
+  expect(await screen.findByText(new RegExp(conflictNotice))).toHaveTextContent(
+    'The webhook URL was not saved; enter it again.'
+  );
   expect(await screen.findByLabelText('Mode')).toHaveDisplayValue(
     'Monitor only'
   );
+  expect(configureCalls(invoke)).toHaveLength(1);
+});
+
+it('shows the load error, not the conflict notice, when the reload fails', async () => {
+  let failReads = false;
+  const invoke = mockHost(
+    () => {
+      if (failReads) throw hostError(500);
+      return { ...snapshot, automation };
+    },
+    {
+      'stacks.images.configure': () => {
+        failReads = true;
+        return Promise.reject(hostError(409));
+      },
+    }
+  );
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await screen.findByRole('button', { name: 'Save background policy' });
+  await saveSchedule();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Unable to load this stack'
+  );
+  expect(screen.queryByText(conflictNotice)).toBeNull();
+});
+
+it('clears the conflict notice after the next successful save', async () => {
+  let refuse = true;
+  let current = automation;
+  const invoke = mockHost(() => ({ ...snapshot, automation: current }), {
+    'stacks.images.configure': async () => {
+      current = { ...current, version: current.version + 1 };
+      if (refuse) {
+        refuse = false;
+        throw hostError(409);
+      }
+      return current;
+    },
+  });
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await screen.findByRole('button', { name: 'Save background policy' });
+  await saveSchedule();
+  expect(await screen.findByText(conflictNotice)).toBeVisible();
+  await saveSchedule();
+  await waitFor(() => expect(configureCalls(invoke)).toHaveLength(2));
+  await screen.findByRole('button', { name: 'Save background policy' });
+  expect(screen.queryByText(conflictNotice)).toBeNull();
+});
+
+it('never saves an invalid interval, even from an open confirmation', async () => {
+  const invoke = mockHost(() => snapshot);
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Save background policy' })
+  );
+  const interval = screen.getByLabelText('Interval in minutes');
+  await userEvent.clear(interval);
+  await userEvent.type(interval, '2');
   expect(
-    invoke.mock.calls.filter(
-      ([operation]) => operation === 'stacks.images.configure'
+    screen.getByRole('button', { name: 'Save background policy' })
+  ).toBeDisabled();
+  const confirm = screen.getByRole('button', { name: 'Confirm policy' });
+  expect(confirm).toBeDisabled();
+  await userEvent.click(confirm);
+  expect(configureCalls(invoke)).toHaveLength(0);
+});
+
+it.each([
+  ['a Unicode space Go would trim to nothing', '\u0085'],
+  ['an ideographic space', '\u3000'],
+  ['a non-http scheme', 'ftp://hooks.example.com/abc'],
+  ['text that is not a URL', 'hooks.example.com'],
+])(
+  'refuses %s before sending, so it never becomes a removal',
+  async (_, input) => {
+    const invoke = mockHost(() => ({
+      ...snapshot,
+      automation: { ...automation, notifyConfigured: true },
+    }));
+    render(<Extension context={stackContext} invoke={invoke} />);
+    await userEvent.type(
+      await screen.findByLabelText('Notification webhook'),
+      input
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter an http or https URL'
+    );
+    expect(
+      screen.getByRole('button', { name: 'Save background policy' })
+    ).toBeDisabled();
+    expect(configureCalls(invoke)).toHaveLength(0);
+  }
+);
+
+it('sends a URL without surrounding Unicode spaces', async () => {
+  const invoke = mockHost(() => snapshot);
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await userEvent.type(
+    await screen.findByLabelText('Notification webhook'),
+    '\u0085https://hooks.example.com/abc\u00a0'
+  );
+  await saveSchedule();
+  await waitFor(() =>
+    expect(configureCalls(invoke)[0][1].automation.notifyWebhookUrl).toBe(
+      'https://hooks.example.com/abc'
     )
-  ).toHaveLength(1);
+  );
+});
+
+it('asks for the URL again when a save with a URL fails', async () => {
+  const invoke = mockHost(() => snapshot, {
+    'stacks.images.configure': () => Promise.reject(hostError(403)),
+  });
+  render(<Extension context={stackContext} invoke={invoke} />);
+  await userEvent.type(
+    await screen.findByLabelText('Notification webhook'),
+    'https://hooks.example.com/abc'
+  );
+  await saveSchedule();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The webhook URL was not saved; enter it again.'
+  );
+  expect(screen.getByLabelText('Notification webhook')).toHaveDisplayValue('');
 });
