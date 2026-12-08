@@ -24,6 +24,31 @@ Because deployment is stack-wide, an excluded or monitor-only workload blocks
 the entire stack's repull. No partially updated Compose project is attempted.
 Unknown, skipped, preparing or failed registry checks block automatic updates.
 
+## Rollback and pins
+
+For managed Compose and Swarm stacks, Vessel's stack page can roll a service
+back to the image digest it ran before its last update. The service stays
+pinned to that digest until it is unpinned on the stack page. This extension
+shows pinned services as "Pinned (rolled back) — unpin on the stack page" and
+leaves them out of updates: a repull redeploys the other services and keeps
+pinned ones on their digest. When only pinned services have a newer digest, the
+host answers that no update is available and the extension reports that nothing
+was deployed. A rollback switches an automatic schedule to monitor-only; a save
+from a page loaded before that switch is refused, and the extension reloads the
+current schedule instead of overwriting it.
+
+## Webhook notifications
+
+The schedule can send a webhook when a scheduled check (monitor-only or
+automatic) finds a new registry digest: one `POST` per repository and digest.
+The URL is write-only. The extension sends it only when you type one, sends an
+empty value when you choose **Remove webhook**, and clears the field after
+saving. Vessel stores it host-side and returns only whether one is configured.
+Only `http` and `https` URLs with a public host are accepted; loopback, private
+and link-local addresses are refused. Payload, retries and delivery limits are
+described in
+[Vessel's native extension docs](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/docs/native-extensions.md#image-update-notifications).
+
 The development manifest targets environment 1 / stack 1. Adjust and review its
 explicit `stacks.images.read`, `stacks.images.update`,
 `stacks.images.configure` and `stacks.images.auto-update` grants before use.
@@ -35,10 +60,12 @@ the registration; errors and audit records contain no configuration secrets.
 There is one policy/target per registration. This single-server scheduler has no
 HA leader election or cross-instance lease.
 
-There is no image-age delay, version-tag selection, notification integration,
-per-workload rolling policy or automatic rollback in this version. Deployment
-acceptance is distinct from successful completion. Start with monitor-only mode
-and verify your environment's deployment behavior before enabling automation.
+There is no image-age delay, version-tag selection or per-workload rolling
+policy in this version. Rollback is manual, on the stack page, for managed
+stacks; nothing rolls back automatically after a failed update. Notifications
+are webhooks only. Deployment acceptance is distinct from successful
+completion. Start with monitor-only mode and verify your environment's
+deployment behavior before enabling automation.
 
 From the repository root, pack with
 `node scripts/builder.mjs pack extensions/stack-image-updates <output>.vesselhq` and

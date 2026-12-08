@@ -100,14 +100,43 @@ const initial: StackDeliverySnapshot = {
     },
   ],
 };
+// A rollback on the stack page pinned this service to its previous digest.
+const pinnedImage = {
+  workloadId: 'db',
+  name: 'storefront-db',
+  kind: 'container',
+  reference: 'postgres:16',
+  status: 'skipped',
+  policy: 'pinned',
+};
 function Fixture({
   view,
   width,
+  pinned = false,
 }: {
   view: 'network' | 'gitops' | 'images';
   width: number;
+  pinned?: boolean;
 }) {
-  const snapshot = useRef(structuredClone(initial));
+  const snapshot = useRef(
+    pinned
+      ? {
+          ...structuredClone(initial),
+          images: [...structuredClone(initial.images), pinnedImage],
+          automation: {
+            version: 2,
+            enabled: true,
+            mode: 'monitor-only' as const,
+            intervalMinutes: 60,
+            environmentId: 1,
+            stackId: 1,
+            lastCheck: 1794499200,
+            lastOutcome: 'outdated',
+            notifyConfigured: true,
+          },
+        }
+      : structuredClone(initial)
+  );
   const [lastOperation, setLastOperation] = useState('');
   const invoke = useCallback<NativeExtensionProps['invoke']>(
     async <T,>(
@@ -118,13 +147,19 @@ function Fixture({
       if (operation === 'stacks.network.read') return graph as T;
       if (operation === 'stacks.images.configure') {
         if (!input.automation) throw new Error('Policy required');
+        // Like the host: the webhook URL is write-only, only its presence is kept.
+        const { notifyWebhookUrl, ...automation } = input.automation;
         snapshot.current.automation = {
-          ...input.automation,
-          version: input.automation.version + 1,
+          ...automation,
+          version: automation.version + 1,
           environmentId: 1,
           stackId: 1,
           lastCheck: 0,
           lastOutcome: 'Not scheduled',
+          notifyConfigured:
+            notifyWebhookUrl === undefined
+              ? (snapshot.current.automation?.notifyConfigured ?? false)
+              : notifyWebhookUrl !== '',
         };
         return snapshot.current.automation as T;
       }
@@ -165,4 +200,7 @@ export const ImageUpdates: Story = { args: { view: 'images' } };
 export const NarrowGitOps: Story = { args: { view: 'gitops', width: 390 } };
 export const NarrowImageUpdates: Story = {
   args: { view: 'images', width: 390 },
+};
+export const ImageUpdatesWithPinAndWebhook: Story = {
+  args: { view: 'images', pinned: true },
 };

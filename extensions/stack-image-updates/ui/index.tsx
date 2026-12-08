@@ -10,8 +10,43 @@ import styles from './index.module.css';
 
 const readOperation = 'stacks.images.read';
 const writeOperation = 'stacks.images.update';
+
+type ImageRow = Omit<StackDeliverySnapshot['images'][number], 'policy'> & {
+  /** `pinned`: a stack-page rollback pinned the service to its previous digest. */
+  policy: StackDeliverySnapshot['images'][number]['policy'] | 'pinned';
+};
+type ImageSnapshot = Omit<StackDeliverySnapshot, 'images'> & {
+  images: ImageRow[];
+};
+
+const pinnedLabel = 'Pinned (rolled back) — unpin on the stack page';
+const rejectedWebhookMessage =
+  'The webhook URL was not accepted. Use an http or https URL with a public host; local, private and link-local addresses are refused.';
+const policyConflictMessage =
+  'The background policy changed on the server, for example a rollback switched automatic updates to monitor only. The current policy was reloaded; review it before saving again.';
+
+/** Host operation errors carry only the HTTP status, never request or response data. */
+function errorStatus(error: unknown) {
+  return typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    typeof error.status === 'number'
+    ? error.status
+    : undefined;
+}
+
+/** Mirrors the host: pinned services are skipped, the rest need a fresh digest. */
+function onlyPinnedOutdated(images: ImageRow[]) {
+  return (
+    images.some((image) => image.policy === 'pinned') &&
+    !images.some(
+      (image) => image.policy !== 'pinned' && image.status === 'outdated'
+    )
+  );
+}
+
 export default function Extension({ context, invoke }: NativeExtensionProps) {
-  const [snapshot, setSnapshot] = useState<StackDeliverySnapshot>();
+  const [snapshot, setSnapshot] = useState<ImageSnapshot>();
   const [, setNetwork] = useState<StackNetworkOverview>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -30,7 +65,7 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
     setNetwork(undefined);
     setConfirm(false);
     void Promise.all([
-      invoke<StackDeliverySnapshot>(readOperation, context),
+      invoke<ImageSnapshot>(readOperation, context),
       invoke<StackNetworkOverview>('stacks.network.read', context),
     ])
       .then(([data, graph]) => {
@@ -72,13 +107,39 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
       await invoke(writeOperation, { ...context, version: data.version });
       setNotice('Deployment accepted. Refresh status to follow the result.');
       setBlocked(true);
-    } catch {
+    } catch (failure) {
+      if (errorStatus(failure) === 409 && (await nothingToUpdate())) {
+        setNotice(
+          'No update available for the services that are not pinned. Nothing was deployed.'
+        );
+        return;
+      }
       setError('Deployment was not confirmed. Refresh status before retrying.');
       setBlocked(true);
     } finally {
       setBusy(false);
     }
   }
+  /** A 409 for a stack with pinned services may only mean there is nothing to do. */
+  async function nothingToUpdate() {
+    if (!data?.images.some((image) => image.policy === 'pinned')) return false;
+    try {
+      const fresh = await invoke<ImageSnapshot>(readOperation, context);
+      if (
+        fresh.environmentId !== context.environmentId ||
+        fresh.stackId !== context.stackId ||
+        !onlyPinnedOutdated(fresh.images)
+      )
+        return false;
+      setSnapshot(fresh);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const pinned = data?.images.some((image) => image.policy === 'pinned');
+  const updatable = data?.images.filter((image) => image.policy !== 'pinned');
+  const blockingPolicy = updatable?.some((image) => image.policy !== 'manual');
   return (
     <section className={styles.root} aria-label="Stack image updates">
       <header className={styles.header}>
@@ -141,7 +202,9 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
                     <td>{image.name}</td>
                     <td>{image.reference}</td>
                     <td>{image.status}</td>
-                    <td>{image.policy}</td>
+                    <td>
+                      {image.policy === 'pinned' ? pinnedLabel : image.policy}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -156,10 +219,17 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
             version tags. Excluded and monitor-only labels block stack-wide
             updates. Background checks run only when explicitly enabled below.
           </p>
-          {data.images.some((image) => image.policy !== 'manual') && (
+          {blockingPolicy && (
             <p role="status">
               This stack includes excluded or monitor-only workloads. Review
               their labels before a stack-wide image update.
+            </p>
+          )}
+          {pinned && (
+            <p role="status">
+              Rolled-back services stay pinned to their previous digest and are
+              skipped by repulls and background updates. Unpin them on the stack
+              page to update them again.
             </p>
           )}
           <AutomationPolicy
@@ -168,6 +238,10 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
             context={context}
             invoke={invoke}
             onSaved={() => setAttempt((value) => value + 1)}
+            onConflict={() => {
+              setNotice(policyConflictMessage);
+              setAttempt((value) => value + 1);
+            }}
           />
           <div className={styles.actions}>
             <button
@@ -178,8 +252,8 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
                 loading ||
                 blocked ||
                 data.status === 3 ||
-                data.images.length === 0 ||
-                data.images.some((image) => image.policy !== 'manual')
+                !updatable?.length ||
+                blockingPolicy
               }
               onClick={() => setConfirm(true)}
             >
@@ -196,6 +270,7 @@ export default function Extension({ context, invoke }: NativeExtensionProps) {
                 Pull the current image references and recreate this stack?
                 Running workloads may restart; persistent volumes remain
                 governed by the existing deployment configuration.
+                {pinned && ' Pinned services keep their rolled-back digest.'}
               </p>
               <div className={styles.actions}>
                 <button
@@ -227,11 +302,14 @@ function AutomationPolicy({
   context,
   invoke,
   onSaved,
+  onConflict,
 }: {
-  data: StackDeliverySnapshot;
+  data: ImageSnapshot;
   context: NativeExtensionProps['context'];
   invoke: NativeExtensionProps['invoke'];
   onSaved: () => void;
+  /** The stored policy changed since it was loaded; the caller reloads it. */
+  onConflict: () => void;
 }) {
   const policy = data.automation;
   const [enabled, setEnabled] = useState(policy?.enabled || false);
@@ -239,12 +317,23 @@ function AutomationPolicy({
     policy?.mode || 'monitor-only'
   );
   const [interval, setInterval] = useState(policy?.intervalMinutes || 60);
+  // Write-only: the host reports only whether a webhook is stored.
+  const [webhook, setWebhook] = useState('');
+  const [removeWebhook, setRemoveWebhook] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const target = removeWebhook ? '' : webhook.trim();
   async function save() {
     setBusy(true);
     setError('');
+    // Keep the URL only for this request; it is never shown again.
+    setWebhook('');
+    const notify = removeWebhook
+      ? { notifyWebhookUrl: '' }
+      : target
+        ? { notifyWebhookUrl: target }
+        : {};
     try {
       await invoke('stacks.images.configure', {
         ...context,
@@ -253,13 +342,21 @@ function AutomationPolicy({
           enabled,
           mode,
           intervalMinutes: interval,
+          ...notify,
         },
       });
       onSaved();
-    } catch {
-      setError(
-        'Unable to save the background policy. Refresh status and check the explicit automation grant.'
-      );
+    } catch (failure) {
+      const status = errorStatus(failure);
+      if (status === 409) {
+        onConflict();
+      } else if (status === 400 && notify.notifyWebhookUrl) {
+        setError(rejectedWebhookMessage);
+      } else {
+        setError(
+          'Unable to save the background policy. Refresh status and check the explicit automation grant.'
+        );
+      }
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -314,6 +411,38 @@ function AutomationPolicy({
             onChange={(event) => setInterval(Number(event.target.value))}
           />
         </label>
+        <label>
+          Notification webhook{' '}
+          <input
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={
+              policy?.notifyConfigured
+                ? 'Enter a new URL to replace the stored one'
+                : 'https://hooks.example.com/…'
+            }
+            value={webhook}
+            disabled={removeWebhook}
+            onChange={(event) => setWebhook(event.target.value)}
+          />
+        </label>
+        {policy?.notifyConfigured && (
+          <label>
+            <input
+              type="checkbox"
+              checked={removeWebhook}
+              onChange={(event) => setRemoveWebhook(event.target.checked)}
+            />
+            Remove webhook
+          </label>
+        )}
+        <p>
+          {policy?.notifyConfigured
+            ? 'Webhook: configured. Scheduled checks send one notification per new image digest; the stored URL is not shown.'
+            : 'Webhook: not configured. Optional: scheduled checks send one notification per new image digest to a public http or https URL.'}
+        </p>
         <button
           type="button"
           className={styles.button}
@@ -330,6 +459,11 @@ function AutomationPolicy({
               {enabled && mode === 'automatic'
                 ? 'Allow Vessel to restart this entire stack automatically when a registry digest changes?'
                 : 'Save this background image-check policy?'}
+              {removeWebhook
+                ? ' The stored webhook is removed.'
+                : target
+                  ? ' The new webhook URL replaces any stored one and is not shown again.'
+                  : ''}
             </p>
             <button
               type="button"
