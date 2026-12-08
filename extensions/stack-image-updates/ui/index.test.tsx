@@ -250,7 +250,7 @@ it('keeps an old host 409 an error when another policy blocks the stack', async 
 
 it('ignores a re-read that finishes after the user moved to another stack', async () => {
   const otherContext = { ...stackContext, stackId: 3, stackName: 'other' };
-  let finishReRead: (value: unknown) => void = () => {};
+  let finishReRead: ((value: unknown) => void) | undefined;
   let reads = 0;
   const invoke = vi
     .fn()
@@ -285,7 +285,7 @@ it('ignores a re-read that finishes after the user moved to another stack', asyn
   await waitFor(() => expect(reads).toBe(2));
   rerender(<Extension context={otherContext} invoke={invoke} />);
   expect(await screen.findByText('Other web')).toBeVisible();
-  await act(async () => finishReRead(undefined));
+  await act(async () => finishReRead?.(undefined));
   expect(screen.getByText('Other web')).toBeVisible();
   expect(screen.queryByText('Db')).toBeNull();
   expect(screen.queryByText(nothingToUpdate)).toBeNull();
