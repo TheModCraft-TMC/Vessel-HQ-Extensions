@@ -203,7 +203,11 @@ export function renderedServices(
       continue;
     }
     const label = /^ {6}([^\s:]+):\s*(.*)$/.exec(line);
-    if (inLabels && label) current.labels[label[1]] = unquote(label[2]);
+    if (inLabels) {
+      // Labels as a list, or anything else, would be read past.
+      if (!label) return undefined;
+      current.labels[label[1]] = unquote(label[2]);
+    }
   }
   return services.size ? services : undefined;
 }

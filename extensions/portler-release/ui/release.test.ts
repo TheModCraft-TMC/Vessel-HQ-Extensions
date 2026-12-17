@@ -10,6 +10,7 @@ import {
   compareRunning,
   composeVariables,
   portlerLayout,
+  renderedServices,
   parseRelease,
   stackName,
   type Release,
@@ -189,6 +190,12 @@ it('refuses layouts the line reader could misread', () => {
   ]) {
     expect(portlerLayout(base + extra)).toBe(false);
   }
+});
+
+it('refuses release labels written as a list', () => {
+  const compose =
+    'services:\n  web:\n    image: nginx:latest\n    labels:\n      - portler.release.version=v9\n';
+  expect(renderedServices(compose)).toBeUndefined();
 });
 
 it('derives a Compose project name', () => {
