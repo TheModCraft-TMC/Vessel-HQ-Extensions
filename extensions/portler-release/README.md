@@ -29,15 +29,17 @@ service as "Runs another release".
 1. Render the Compose file next to `deploy.json`:
    `portler compose render --prod --release deploy.json > compose.yaml`.
 2. Open **Portler release** in Vessel and paste or load both files.
-3. The page checks that each image `deploy.json` pins is the one in the
-   Compose file and that its release labels carry the same version.
+3. The page checks that each service runs the image `deploy.json` pins for
+   it and that its release labels name the same release, version and commit.
+   It reads the layout Portler prints and refuses other layouts.
 4. Pick the environment and click **Review and deploy**. Vessel checks the file
    against its extension Compose profile and shows the services, images,
    volumes and file digest. Type the values for the listed variables there.
 5. Load the next release and click **Review and update**. The stack keeps a
    stored value when its field is left empty.
 6. **Check what runs** compares the running images and `portler.release.*`
-   labels with the loaded `deploy.json`.
+   labels with the loaded `deploy.json`. Stopped containers are shown as
+   stopped, never as current.
 
 The stack name comes from the release `name`. The extension can only update
 stacks it created; a stack with the same name made any other way is refused.

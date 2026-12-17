@@ -83,6 +83,30 @@ describe('checkPair', () => {
     });
   });
 
+  it('refuses a file whose services swapped their pinned images', () => {
+    const swapped = composeFixture()
+      .replace(releaseRefs.api, 'SWAP')
+      .replace(releaseRefs.web, releaseRefs.api)
+      .replace('SWAP', releaseRefs.web);
+    expect(checkPair(release(), swapped)).toEqual({
+      ok: false,
+      error: expect.stringContaining('pinned image for api, web'),
+    });
+  });
+
+  it('refuses a file labelled for another application', () => {
+    expect(
+      checkPair(
+        release(),
+        composeFixture().replaceAll('name: lantern-board', 'name: other-app')
+      ).ok
+    ).toBe(false);
+  });
+
+  it('refuses a layout Portler does not print', () => {
+    expect(checkPair(release(), '{"services": {}}').ok).toBe(false);
+  });
+
   it('refuses a file rendered from another version', () => {
     expect(checkPair(release('v2.0.0'), composeFixture('v1.0.0')).ok).toBe(
       false
@@ -106,7 +130,8 @@ it('derives a Compose project name', () => {
 });
 
 describe('compareRunning', () => {
-  const labels = (version: string) => ({
+  const labels = (version: string, name = 'lantern-board') => ({
+    'portler.release.name': name,
     'portler.release.version': version,
     'portler.release.commit': '1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c',
   });
@@ -122,9 +147,19 @@ describe('compareRunning', () => {
       },
       {
         workloads: [
-          { name: 'lb-api-1', service: 'api', labels: labels('v1.0.0') },
-          { name: 'lb-web-1', service: 'web', labels: labels('v0.9.0') },
-          { name: 'lb-db-1', service: 'db', labels: {} },
+          {
+            name: 'lb-api-1',
+            service: 'api',
+            state: 'running',
+            labels: labels('v1.0.0'),
+          },
+          {
+            name: 'lb-web-1',
+            service: 'web',
+            state: 'running',
+            labels: labels('v0.9.0'),
+          },
+          { name: 'lb-db-1', service: 'db', state: 'running', labels: {} },
         ],
       },
       {
@@ -148,11 +183,37 @@ describe('compareRunning', () => {
       release(),
       {
         workloads: [
-          { name: 'lb-api-1', service: 'api', labels: labels('v1.0.0') },
+          {
+            name: 'lb-api-1',
+            service: 'api',
+            state: 'running',
+            labels: labels('v1.0.0'),
+          },
         ],
       },
       { images: [{ name: 'lb-api-1', reference: 'traefik/whoami:latest' }] }
     );
     expect(api.state).toBe('other-image');
+  });
+
+  it.each([
+    ['a stopped container', 'exited', labels('v1.0.0'), 'stopped'],
+    [
+      'another application',
+      'running',
+      labels('v1.0.0', 'other-app'),
+      'other-release',
+    ],
+  ])('does not call %s current', (_name, state, workloadLabels, expected) => {
+    const [api] = compareRunning(
+      { ...release(), images: release().images.slice(0, 1) },
+      {
+        workloads: [
+          { name: 'lb-api-1', service: 'api', state, labels: workloadLabels },
+        ],
+      },
+      { images: [{ name: 'lb-api-1', reference: releaseRefs.api }] }
+    );
+    expect(api.state).toBe(expected);
   });
 });

@@ -55,6 +55,7 @@ function useFixtureHost(created: boolean, runningVersion: string) {
           name: `lantern-board-${service}-1`,
           service,
           kind: 'container',
+          state: 'running',
           labels: {
             'portler.release.name': 'lantern-board',
             'portler.release.version': runningVersion,

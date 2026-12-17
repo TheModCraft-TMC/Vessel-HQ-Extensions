@@ -110,6 +110,57 @@ export function composeVariables(compose: string): ReleaseVariable[] {
   return [...found.values()];
 }
 
+export interface RenderedService {
+  image?: string;
+  labels: Record<string, string>;
+}
+
+function unquote(value: string) {
+  const text = value.trim();
+  return /^(['"]).*\1$/.test(text) ? text.slice(1, -1) : text;
+}
+
+/**
+ * Reads each service's image and labels from the layout Portler prints
+ * (two-space indents, labels as a mapping). Returns undefined for any other
+ * layout, so a hand-edited file is not half understood.
+ */
+export function renderedServices(
+  compose: string
+): Map<string, RenderedService> | undefined {
+  const services = new Map<string, RenderedService>();
+  let inServices = false;
+  let current: RenderedService | undefined;
+  let inLabels = false;
+  for (const line of compose.split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith('#')) continue;
+    if (!line.startsWith(' ')) {
+      inServices = line === 'services:';
+      current = undefined;
+      continue;
+    }
+    if (!inServices) continue;
+    const header = /^ {2}([A-Za-z0-9][\w.-]*):\s*$/.exec(line);
+    if (header) {
+      if (services.has(header[1])) return undefined;
+      current = { labels: {} };
+      services.set(header[1], current);
+      inLabels = false;
+      continue;
+    }
+    if (!current || !line.startsWith('    ')) return undefined;
+    const field = /^ {4}([A-Za-z_]+):\s*(.*)$/.exec(line);
+    if (field) {
+      inLabels = field[1] === 'labels' && field[2] === '';
+      if (field[1] === 'image') current.image = unquote(field[2]);
+      continue;
+    }
+    const label = /^ {6}([^\s:]+):\s*(.*)$/.exec(line);
+    if (inLabels && label) current.labels[label[1]] = unquote(label[2]);
+  }
+  return services.size ? services : undefined;
+}
+
 /** Checks that the Compose file was rendered from this release. */
 export function checkPair(
   release: Release,
@@ -117,29 +168,38 @@ export function checkPair(
 ): Checked<ReleaseVariable[]> {
   if (tooLarge(compose))
     return { ok: false, error: 'compose.yaml is larger than 96 KiB.' };
-  if (!/^services:/m.test(compose))
-    return { ok: false, error: 'compose.yaml has no services.' };
-  const images = new Set(
-    [...compose.matchAll(/^\s+image:\s*['"]?([^'"\s]+)['"]?\s*$/gm)].map(
-      (match) => match[1]
-    )
-  );
-  const missing = release.images.filter((image) => !images.has(image.ref));
-  if (missing.length)
+  const services = renderedServices(compose);
+  if (!services)
     return {
       ok: false,
-      error: `compose.yaml does not run the pinned image for ${missing
+      error:
+        'compose.yaml is not laid out as Portler renders it. Use the file from portler compose render.',
+    };
+  const wrong = release.images.filter(
+    (image) => services.get(image.service)?.image !== image.ref
+  );
+  if (wrong.length)
+    return {
+      ok: false,
+      error: `compose.yaml does not run the pinned image for ${wrong
         .map((image) => image.service)
         .join(', ')}. Render it again from this deploy.json.`,
     };
-  const versions = [
-    ...compose.matchAll(/portler\.release\.version:\s*['"]?([^'"\s]+)/g),
-  ].map((match) => match[1]);
-  if (versions.some((version) => version !== release.version))
-    return {
-      ok: false,
-      error: 'compose.yaml carries release labels of another version.',
-    };
+  const expected: Record<string, string | undefined> = {
+    [releaseLabels.name]: release.name,
+    [releaseLabels.version]: release.version,
+    [releaseLabels.commit]: release.commit,
+  };
+  for (const [name, service] of services) {
+    for (const [label, value] of Object.entries(expected)) {
+      const found = service.labels[label];
+      if (found !== undefined && found !== value)
+        return {
+          ok: false,
+          error: `compose.yaml labels service ${name} with another release (${label}).`,
+        };
+    }
+  }
   return { ok: true, value: composeVariables(compose) };
 }
 
@@ -156,6 +216,7 @@ export function stackName(release: Release) {
 
 export type ServiceState =
   | 'current'
+  | 'stopped'
   | 'other-image'
   | 'other-release'
   | 'missing'
@@ -174,6 +235,8 @@ interface LabelRead {
   workloads: {
     name: string;
     service: string;
+    /** `running`, `exited`, …; `service` for Swarm services. */
+    state: string;
     labels: Record<string, string>;
   }[];
 }
@@ -222,8 +285,16 @@ export function compareRunning(
     if (!workloads.length) return { ...base, state: 'missing' };
     if (running.some((ref) => ref !== expected.ref))
       return { ...base, state: 'other-image' };
+    if (
+      workloads.some(
+        (workload) =>
+          workload.state !== 'running' && workload.state !== 'service'
+      )
+    )
+      return { ...base, state: 'stopped' };
     const otherRelease = workloads.some(
       (workload) =>
+        workload.labels[releaseLabels.name] !== release.name ||
         workload.labels[releaseLabels.version] !== release.version ||
         (release.commit !== undefined &&
           workload.labels[releaseLabels.commit] !== release.commit)

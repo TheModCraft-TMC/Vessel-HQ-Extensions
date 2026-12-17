@@ -18,6 +18,7 @@ import styles from './index.module.css';
 
 const stateText: Record<ServiceState, string> = {
   current: 'Runs this release',
+  stopped: 'Stopped',
   'other-image': 'Runs another image',
   'other-release': 'Runs another release',
   missing: 'Not running',

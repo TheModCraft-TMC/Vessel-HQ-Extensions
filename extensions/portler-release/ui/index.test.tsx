@@ -35,7 +35,9 @@ function host(owned: OwnedStacks['stacks'] = []) {
         name: `lantern-board-${service}-1`,
         service,
         kind: 'container',
+        state: 'running',
         labels: {
+          'portler.release.name': 'lantern-board',
           'portler.release.version': 'v1.0.0',
           'portler.release.commit': '1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c',
         },
@@ -135,7 +137,7 @@ it('blocks a Compose file rendered for another release', async () => {
   await waitFor(() => expect(compose.ownedStacks).toHaveBeenCalled());
   fill(manifestFixture('v1.1.0'), composeFixture('v1.0.0'));
 
-  expect(screen.getByRole('alert')).toHaveTextContent('another version');
+  expect(screen.getByRole('alert')).toHaveTextContent('another release');
   expect(
     screen.getByRole('button', { name: 'Review and deploy' })
   ).toBeDisabled();
