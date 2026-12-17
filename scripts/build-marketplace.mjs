@@ -15,6 +15,7 @@ const categories = {
   'environment-summary': 'Environment',
   'environment-summary-service': 'Environment',
   'persistent-notes': 'Utilities',
+  'portler-release': 'Deployment',
 };
 const sourceBase = 'https://github.com/TheModCraft-TMC/Vessel-HQ-Extensions/blob/main/extensions';
 

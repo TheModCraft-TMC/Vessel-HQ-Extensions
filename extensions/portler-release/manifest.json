@@ -1,0 +1,50 @@
+{
+  "id": "portler-release",
+  "name": "Portler release",
+  "version": "0.1.0",
+  "description": "Deploys a Portler release (deploy.json plus its rendered Compose file) as a Vessel stack and shows which release runs.",
+  "apiVersion": "v1",
+  "packageDigest": "sha256:e4246d374b448acef33eccb95b76b1d5f75864655cf3e59847c960de7f41bc43",
+  "permissions": [
+    {
+      "capability": "ui.native",
+      "environmentIds": []
+    },
+    {
+      "capability": "stacks.compose.deploy",
+      "environmentIds": [
+        1
+      ],
+      "labelPrefixes": [
+        "portler."
+      ]
+    },
+    {
+      "capability": "stacks.labels.read",
+      "environmentIds": [
+        1
+      ],
+      "ownedStacks": true,
+      "labelPrefixes": [
+        "portler."
+      ]
+    },
+    {
+      "capability": "stacks.images.read",
+      "environmentIds": [
+        1
+      ],
+      "ownedStacks": true
+    }
+  ],
+  "ui": {
+    "entry": "ui/index.tsx",
+    "slots": [
+      {
+        "id": "release-page",
+        "title": "Portler release",
+        "slot": "extension.page"
+      }
+    ]
+  }
+}

@@ -1,0 +1,85 @@
+.root {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--vessel-color-text);
+}
+.root h2,
+.root h3,
+.root p {
+  margin: 0;
+}
+.card {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--vessel-color-border);
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.field textarea {
+  width: 100%;
+  min-height: 12rem;
+  font-family: var(--vessel-font-mono, monospace);
+  font-size: 12px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.button {
+  padding: 8px 12px;
+  border: 1px solid var(--vessel-color-border);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--vessel-color-surface);
+  cursor: pointer;
+}
+.button:focus-visible {
+  outline: 2px solid var(--vessel-color-focus);
+  outline-offset: 2px;
+}
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.table {
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--vessel-color-border);
+  overflow-wrap: anywhere;
+}
+.badge {
+  display: inline-block;
+  border: 1px solid var(--vessel-color-border);
+  border-radius: 20px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.error {
+  color: var(--vessel-color-danger, #c0392b);
+}
+.help {
+  opacity: 0.8;
+}

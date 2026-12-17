@@ -8,6 +8,7 @@ and the source of the [extension hub](https://themodcraft-tmc.github.io/Vessel-H
 | [stack-network-overview](extensions/stack-network-overview/README.md) | Networking | Stack resource tree, networks, traffic and Traefik routing |
 | [stack-gitops](extensions/stack-gitops/README.md) | GitOps | Stack GitOps status and sync |
 | [stack-image-updates](extensions/stack-image-updates/README.md) | Images | Image update checks, redeploy and schedules |
+| [portler-release](extensions/portler-release/README.md) | Deployment | Deploy a Portler release as a stack and show which release runs |
 
 | [environment-summary](extensions/environment-summary/README.md) | Environment | Native page showing the current environment ID |
 | [environment-summary-service](extensions/environment-summary-service/README.md) | Environment | Environment summary plus a Go SDK reader for Linux |
