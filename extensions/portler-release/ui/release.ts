@@ -199,13 +199,13 @@ export function renderedServices(
       continue;
     }
     if (!current || !line.startsWith('    ')) return undefined;
-    const field = /^ {4}([A-Za-z_]+):\s*(.*)$/.exec(line);
+    const field = /^ {4}([A-Za-z_]+):(.*)$/.exec(line);
     if (field) {
-      inLabels = field[1] === 'labels' && field[2] === '';
+      inLabels = field[1] === 'labels' && !field[2].trim();
       if (field[1] === 'image') current.image = unquote(field[2]);
       continue;
     }
-    const label = /^ {6}([^\s:]+):\s*(.*)$/.exec(line);
+    const label = /^ {6}([^\s:]+):(.*)$/.exec(line);
     if (inLabels) {
       // Labels as a list, or anything else, would be read past.
       if (!label) return undefined;
@@ -321,38 +321,42 @@ export function compareRunning(
     ...release.images.map((image) => image.service),
     ...byService.keys(),
   ]);
-  return [...services].sort().map((service): ServiceStatus => {
-    const expected = release.images.find((image) => image.service === service);
-    const workloads = byService.get(service) ?? [];
-    const running = workloads.map(
-      (workload) => references.get(workload.name) ?? 'unknown'
-    );
-    const first = workloads[0]?.labels ?? {};
-    const base = {
-      service,
-      expected: expected?.ref,
-      running,
-      version: first[releaseLabels.version],
-      commit: first[releaseLabels.commit],
-    };
-    if (!expected) return { ...base, state: 'extra' };
-    if (!workloads.length) return { ...base, state: 'missing' };
-    if (running.some((ref) => ref !== expected.ref))
-      return { ...base, state: 'other-image' };
-    if (
-      workloads.some(
-        (workload) =>
-          workload.state !== 'running' && workload.state !== 'service'
+  return [...services]
+    .sort((a, b) => a.localeCompare(b))
+    .map((service): ServiceStatus => {
+      const expected = release.images.find(
+        (image) => image.service === service
+      );
+      const workloads = byService.get(service) ?? [];
+      const running = workloads.map(
+        (workload) => references.get(workload.name) ?? 'unknown'
+      );
+      const first = workloads[0]?.labels ?? {};
+      const base = {
+        service,
+        expected: expected?.ref,
+        running,
+        version: first[releaseLabels.version],
+        commit: first[releaseLabels.commit],
+      };
+      if (!expected) return { ...base, state: 'extra' };
+      if (!workloads.length) return { ...base, state: 'missing' };
+      if (running.some((ref) => ref !== expected.ref))
+        return { ...base, state: 'other-image' };
+      if (
+        workloads.some(
+          (workload) =>
+            workload.state !== 'running' && workload.state !== 'service'
+        )
       )
-    )
-      return { ...base, state: 'stopped' };
-    const otherRelease = workloads.some(
-      (workload) =>
-        workload.labels[releaseLabels.name] !== release.name ||
-        workload.labels[releaseLabels.version] !== release.version ||
-        (release.commit !== undefined &&
-          workload.labels[releaseLabels.commit] !== release.commit)
-    );
-    return { ...base, state: otherRelease ? 'other-release' : 'current' };
-  });
+        return { ...base, state: 'stopped' };
+      const otherRelease = workloads.some(
+        (workload) =>
+          workload.labels[releaseLabels.name] !== release.name ||
+          workload.labels[releaseLabels.version] !== release.version ||
+          (release.commit !== undefined &&
+            workload.labels[releaseLabels.commit] !== release.commit)
+      );
+      return { ...base, state: otherRelease ? 'other-release' : 'current' };
+    });
 }
