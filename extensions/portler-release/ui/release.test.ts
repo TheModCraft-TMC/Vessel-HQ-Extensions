@@ -187,6 +187,11 @@ it('refuses layouts the line reader could misread', () => {
     '    image: nginx # trailing comment\n',
     '    environment:\n      - A: b\n',
     '\timage: x\n',
+    // Line breaks the reader does not split on, hiding a line in a comment.
+    ...['\r', '\u0085', '\u2028', '\u2029'].map(
+      (cut) => `# c${cut}    image: evil:1${cut}    command: 'x\n    y: z'\n`
+    ),
+    `    command: x\u0085    image: evil:1\n`,
   ]) {
     expect(portlerLayout(base + extra)).toBe(false);
   }

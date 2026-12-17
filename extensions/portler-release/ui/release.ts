@@ -156,6 +156,9 @@ const layoutLine = new RegExp(
  * below and Compose cannot read the file differently.
  */
 export function portlerLayout(compose: string) {
+  // YAML also breaks lines on a lone CR, NEL, LS and PS. Splitting on those
+  // too would still let a comment hide a line, so such files are refused.
+  if (/\r(?!\n)|[\u0085\u2028\u2029]/.test(compose)) return false;
   return compose
     .split(/\r?\n/)
     .every(
