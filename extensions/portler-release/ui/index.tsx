@@ -11,6 +11,7 @@ import {
   parseRelease,
   releaseLabels,
   stackName,
+  type ReleaseVariable,
   type ServiceState,
   type ServiceStatus,
 } from './release';
@@ -68,6 +69,17 @@ function FileField({
       />
     </div>
   );
+}
+
+/** Lists required variables first; the others can stay empty in Vessel. */
+function askText(variables: ReleaseVariable[]) {
+  const required = variables.filter((variable) => variable.required);
+  const optional = variables.filter((variable) => !variable.required);
+  const names = (list: ReleaseVariable[]) =>
+    list.map((variable) => variable.name).join(', ');
+  if (!optional.length) return names(required);
+  if (!required.length) return `${names(optional)} (optional)`;
+  return `${names(required)}, and optionally ${names(optional)}`;
 }
 
 /**
@@ -263,7 +275,7 @@ export default function PortlerRelease({ compose }: NativeExtensionPageProps) {
           {pair?.ok && (
             <p>
               {pair.value.length
-                ? `Vessel will ask you for: ${pair.value.map((variable) => variable.name).join(', ')}. This extension never sees these values.`
+                ? `Vessel will ask you for: ${askText(pair.value)}. This extension never sees these values.`
                 : 'This release needs no variables.'}
             </p>
           )}

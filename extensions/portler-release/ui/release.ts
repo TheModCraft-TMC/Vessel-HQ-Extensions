@@ -12,10 +12,9 @@ export const releaseLabels = {
 } as const;
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
-// Same forms Vessel accepts: `$NAME`, `${NAME}` and `${NAME<op>...}` with
-// one of `:-`, `-`, `:?`, `?`, `:+` or `+`.
-const variablePattern =
-  /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[?+-])[^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))/g;
+// `$NAME` or `${NAME` followed by `}`, `:-`, `-`, `:?`, `?`, `:+` or `+`.
+// The name is optional so that `$$` always consumes both dollar signs.
+const variableStart = /\$(\$|\{?)([A-Za-z_][A-Za-z0-9_]*)?(:?[?+-])?/g;
 const maxFileBytes = 96 * 1024;
 
 export interface ReleaseImage {
@@ -97,14 +96,19 @@ export function parseRelease(text: string): Checked<Release> {
   };
 }
 
-/** Lists `$NAME` and `${NAME}` references in the order they first appear. */
+/**
+ * Lists every variable a `$` can reach, in the order they first appear, also
+ * those inside another variable's default, the same way Vessel reads them.
+ * A variable is required when a `?` form uses it; the others may stay unset.
+ */
 export function composeVariables(compose: string): ReleaseVariable[] {
   const found = new Map<string, ReleaseVariable>();
-  // A doubled dollar sign is an escaped literal, not a variable.
-  const text = compose.split('$$').join('');
-  for (const match of text.matchAll(variablePattern)) {
-    const name = match[1] ?? match[3];
-    const required = match[2] === ':?' || match[2] === '?';
+  for (const match of compose.matchAll(variableStart)) {
+    // A doubled dollar sign is an escaped literal, not a variable.
+    const name = match[2];
+    if (match[1] === '$' || !name) continue;
+    const braced = match[1] === '{';
+    const required = braced && (match[3] === ':?' || match[3] === '?');
     const known = found.get(name);
     found.set(name, {
       name,

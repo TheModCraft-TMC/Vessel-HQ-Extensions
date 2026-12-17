@@ -60,7 +60,11 @@ check images.
 
 ## Limits
 
-- Every variable in the Compose file needs a value, also optional ones.
+- Variables with a default (`${NAME:-value}`) may be left empty in Vessel's
+  dialog; the default then applies. Variables marked `:?required` need a value.
+- Vessel refuses Compose files that use `container_name`, external volumes or
+  networks, a fixed Docker network `name:`, or a volume name over 63
+  characters. Change the Portler config if a render uses one of them.
 - Services are reached through `expose:` only. Route them with a proxy on the
   stack's network; Portler's `portler.proxy.*` labels are kept as written.
 - Portler `setup:` steps do not run (Portler leaves them out of the render).

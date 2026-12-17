@@ -123,6 +123,19 @@ it('ignores escaped dollars and keeps the strictest variable form', () => {
   ]);
 });
 
+it("finds variables inside another variable's default", () => {
+  expect(
+    composeVariables(
+      "URL: '${URL:-postgres://app:${PASSWORD:?required}@db/${DB:-app}}'\nX: $${NOT} $$$AFTER"
+    )
+  ).toEqual([
+    { name: 'URL', required: false },
+    { name: 'PASSWORD', required: true },
+    { name: 'DB', required: false },
+    { name: 'AFTER', required: false },
+  ]);
+});
+
 it('finds every variable form that Vessel accepts', () => {
   expect(
     composeVariables(
