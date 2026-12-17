@@ -123,6 +123,19 @@ it('ignores escaped dollars and keeps the strictest variable form', () => {
   ]);
 });
 
+it('finds every variable form that Vessel accepts', () => {
+  expect(
+    composeVariables(
+      'a: $PLAIN\nb: ${ALT:+on}\nc: ${SET+x}\nd: ${ASK?why}\ne: $$ESCAPED'
+    )
+  ).toEqual([
+    { name: 'PLAIN', required: false },
+    { name: 'ALT', required: false },
+    { name: 'SET', required: false },
+    { name: 'ASK', required: true },
+  ]);
+});
+
 it('derives a Compose project name', () => {
   expect(stackName({ ...release(), name: '@Acme/Shop Front' })).toBe(
     'acme-shop-front'

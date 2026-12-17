@@ -56,6 +56,8 @@ function FileField({
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void file.text().then(onChange);
+          // Lets the same file be loaded again after an edit.
+          event.target.value = '';
         }}
       />
       <textarea
@@ -177,7 +179,9 @@ export default function PortlerRelease({ compose }: NativeExtensionPageProps) {
       const rows = compareRunning(release.value, labels, images);
       setRunning(rows);
       setStatus(
-        rows.every((row) => row.state === 'current')
+        // Services that are not part of the release, such as a database
+        // preset, are listed but do not decide the result.
+        rows.every((row) => row.state === 'current' || row.state === 'extra')
           ? `${name} runs ${release.value.version}.`
           : `${name} does not fully run ${release.value.version} yet.`
       );
@@ -331,7 +335,7 @@ export default function PortlerRelease({ compose }: NativeExtensionPageProps) {
                       </span>
                     </td>
                     <td>
-                      {row.running.map((ref) => (
+                      {[...new Set(row.running)].map((ref) => (
                         <code key={ref} title={ref}>
                           {short(ref)}
                         </code>

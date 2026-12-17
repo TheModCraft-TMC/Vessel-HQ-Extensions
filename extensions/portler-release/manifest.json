@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Deploys a Portler release (deploy.json plus its rendered Compose file) as a Vessel stack and shows which release runs.",
   "apiVersion": "v1",
-  "packageDigest": "sha256:d81484ca2006891374253a8efe7f7b88a431658f49b17714f95a4cb3b8f95ce9",
+  "packageDigest": "sha256:d653ee622c07ade56e738c65eb8500ac440bfe38c9a6279f8e4fafe285e79e2f",
   "permissions": [
     {
       "capability": "ui.native",

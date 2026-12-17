@@ -126,6 +126,48 @@ it('updates the stack it created and confirms which release runs', async () => {
   );
 });
 
+it('does not count a service outside the release, such as a database', async () => {
+  const compose = host([
+    { id: 9, name: 'lantern-board', environmentId: 1, status: 1, updatedAt: 1 },
+  ]);
+  const labels = await compose.readLabels();
+  compose.readLabels.mockResolvedValue({
+    ...labels,
+    workloads: [
+      ...labels.workloads,
+      {
+        name: 'lantern-board-db-1',
+        service: 'db',
+        kind: 'container',
+        state: 'running',
+        labels: {},
+      },
+    ],
+  });
+  const images = await compose.readImages();
+  compose.readImages.mockResolvedValue({
+    images: [
+      ...images.images,
+      { name: 'lantern-board-db-1', reference: 'postgres:18-alpine' },
+    ],
+  });
+  const user = userEvent.setup();
+  render(
+    <PortlerRelease
+      storage={storage}
+      compose={compose as NativeExtensionCompose}
+    />
+  );
+  await waitFor(() => expect(compose.ownedStacks).toHaveBeenCalled());
+  fill(manifestFixture(), composeFixture());
+  await user.click(screen.getByRole('button', { name: 'Check what runs' }));
+
+  expect(await screen.findByText('db')).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'lantern-board runs v1.0.0.'
+  );
+});
+
 it('blocks a Compose file rendered for another release', async () => {
   const compose = host();
   render(

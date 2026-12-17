@@ -12,7 +12,10 @@ export const releaseLabels = {
 } as const;
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
-const variablePattern = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[?-])[^}]*)?\}/g;
+// Same forms Vessel accepts: `$NAME`, `${NAME}` and `${NAME<op>...}` with
+// one of `:-`, `-`, `:?`, `?`, `:+` or `+`.
+const variablePattern =
+  /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[?+-])[^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 const maxFileBytes = 96 * 1024;
 
 export interface ReleaseImage {
@@ -94,16 +97,17 @@ export function parseRelease(text: string): Checked<Release> {
   };
 }
 
-/** Lists `${NAME}` references in the order they first appear. */
+/** Lists `$NAME` and `${NAME}` references in the order they first appear. */
 export function composeVariables(compose: string): ReleaseVariable[] {
   const found = new Map<string, ReleaseVariable>();
   // A doubled dollar sign is an escaped literal, not a variable.
   const text = compose.split('$$').join('');
   for (const match of text.matchAll(variablePattern)) {
+    const name = match[1] ?? match[3];
     const required = match[2] === ':?' || match[2] === '?';
-    const known = found.get(match[1]);
-    found.set(match[1], {
-      name: match[1],
+    const known = found.get(name);
+    found.set(name, {
+      name,
       required: required || !!known?.required,
     });
   }
