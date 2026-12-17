@@ -103,7 +103,12 @@ export function parseRelease(text: string): Checked<Release> {
  */
 export function composeVariables(compose: string): ReleaseVariable[] {
   const found = new Map<string, ReleaseVariable>();
-  for (const match of compose.matchAll(variableStart)) {
+  // Comment lines are not read by Compose.
+  const text = compose
+    .split(/\r?\n/)
+    .filter((line) => !/^ *#/.test(line))
+    .join('\n');
+  for (const match of text.matchAll(variableStart)) {
     // A doubled dollar sign is an escaped literal, not a variable.
     const name = match[2];
     if (match[1] === '$' || !name) continue;
@@ -125,7 +130,40 @@ export interface RenderedService {
 
 function unquote(value: string) {
   const text = value.trim();
-  return /^(['"]).*\1$/.test(text) ? text.slice(1, -1) : text;
+  if (/^'.*'$/.test(text)) return text.slice(1, -1).replaceAll("''", "'");
+  if (/^".*"$/.test(text)) return text.slice(1, -1).replace(/\\(["\\])/g, '$1');
+  return text;
+}
+
+// One scalar as Portler prints it, on one line: single-quoted, double-quoted
+// with only `\"` and `\\` escapes, or plain without YAML indicators, a ': ', a
+// ' #' or a trailing ':'. The text read here is then the text Compose reads.
+const singleQuoted = String.raw`'(?:[^']|'')*'`;
+const doubleQuoted = String.raw`"(?:[^"\\]|\\["\\])*"`;
+const plain =
+  String.raw`(?!- )[^\s'"{}\[\]|>&*!#%@?:,` +
+  '`' +
+  String.raw`](?:(?!: | #).)*?(?<!:)`;
+const scalar = `(?:${singleQuoted}|${doubleQuoted}|${plain})`;
+const layoutLine = new RegExp(
+  String.raw`^(?:  )*(?:[A-Za-z0-9_][\w./-]*:(?: ${scalar})?|- ${scalar})$`
+);
+
+/**
+ * True when every line uses only what Portler prints: two-space indents,
+ * `key:`, `key: value` and `- value`, one line each. Flow mappings, block
+ * scalars, anchors, tags and multi-line strings are refused, so the line reader
+ * below and Compose cannot read the file differently.
+ */
+export function portlerLayout(compose: string) {
+  return compose
+    .split(/\r?\n/)
+    .every(
+      (line) =>
+        !line.trim() ||
+        /^ *#/.test(line) ||
+        (!line.includes('\t') && layoutLine.test(line.trimEnd()))
+    );
 }
 
 /**
@@ -136,6 +174,7 @@ function unquote(value: string) {
 export function renderedServices(
   compose: string
 ): Map<string, RenderedService> | undefined {
+  if (!portlerLayout(compose)) return undefined;
   const services = new Map<string, RenderedService>();
   let inServices = false;
   let current: RenderedService | undefined;

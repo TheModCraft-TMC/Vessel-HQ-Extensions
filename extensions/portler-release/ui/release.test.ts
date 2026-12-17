@@ -9,6 +9,7 @@ import {
   checkPair,
   compareRunning,
   composeVariables,
+  portlerLayout,
   parseRelease,
   stackName,
   type Release,
@@ -147,6 +148,47 @@ it('finds every variable form that Vessel accepts', () => {
     { name: 'SET', required: false },
     { name: 'ASK', required: true },
   ]);
+});
+
+it('accepts the layout Portler prints, including quoted health checks', () => {
+  const compose = [
+    'services:',
+    '  db:',
+    '    image: postgres:18-alpine',
+    '    environment:',
+    "      POSTGRES_PASSWORD: '${POSTGRES_PASSWORD:?required}'",
+    '    healthcheck:',
+    '      test:',
+    '        - CMD-SHELL',
+    String.raw`        - "sh -c 'PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -qtAc \"select 1\"'"`,
+    "      interval: '5s'",
+    '    volumes:',
+    '      - db-data:/var/lib/postgresql',
+    'volumes:',
+    '  db-data:',
+    '    name: portler-lantern-board--db-data',
+  ].join('\n');
+  expect(portlerLayout(compose)).toBe(true);
+});
+
+it('refuses layouts the line reader could misread', () => {
+  const base = 'services:\n  web:\n    image: nginx:latest\n';
+  for (const extra of [
+    // A multi-line quoted value hiding an image line.
+    "    environment:\n      X: 'a\n    image: pinned'\n",
+    '    labels: { portler.release.version: v9 }\n',
+    '    command: |\n      echo hi\n',
+    '    image: &a nginx\n',
+    String.raw`    environment:` +
+      '\n' +
+      String.raw`      A: "\x24{B:?required}"` +
+      '\n',
+    '    image: nginx # trailing comment\n',
+    '    environment:\n      - A: b\n',
+    '\timage: x\n',
+  ]) {
+    expect(portlerLayout(base + extra)).toBe(false);
+  }
 });
 
 it('derives a Compose project name', () => {
