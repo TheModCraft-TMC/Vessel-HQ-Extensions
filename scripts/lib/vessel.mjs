@@ -28,6 +28,11 @@ export function resolveVesselRoot(flag) {
   }
 }
 
+// Vessel moves from pnpm to Bun; follow the lockfile of the checkout.
+export function installCommand(vesselRoot) {
+  return existsSync(path.join(vesselRoot, 'bun.lock')) ? 'bun install --frozen-lockfile' : 'pnpm install --frozen-lockfile';
+}
+
 function findVesselRoot(flag) {
   const candidate = flag || process.env.VESSEL_ROOT || (existsSync(path.join(repoRoot, 'vessel')) ? path.join(repoRoot, 'vessel') : '');
   if (!candidate) {
@@ -38,7 +43,7 @@ function findVesselRoot(flag) {
     if (!existsSync(path.join(root, required))) throw new Error(`${root} is not a Vessel-HQ checkout (missing ${required})`);
   }
   if (!existsSync(path.join(root, 'node_modules'))) {
-    throw new Error(`Run "pnpm install --frozen-lockfile" in ${root} first.`);
+    throw new Error(`Run "${installCommand(root)}" in ${root} first.`);
   }
   return root;
 }

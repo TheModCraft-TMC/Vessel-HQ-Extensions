@@ -35,12 +35,13 @@ vessel-ref             Vessel-HQ commit used for the SDK, test setup and builder
 Extensions import the host SDK (`@/core/native-extensions/sdk`) and test
 helpers (`@/core/native-extensions/test-support/*`) from Vessel, and use its
 dependencies, Vitest setup and trusted packer. There is no separate
-`package.json`; do not run `pnpm install` here.
+`package.json`; do not run `bun install` or `pnpm install` here.
 
 ```sh
 git clone https://github.com/TheModCraft-TMC/Vessel-HQ.git ../Vessel-HQ
 git -C ../Vessel-HQ checkout "$(cat vessel-ref)"
-(cd ../Vessel-HQ && pnpm install --frozen-lockfile)
+# Vessel commits with bun.lock use Bun; older ones use pnpm.
+(cd ../Vessel-HQ && if [ -f bun.lock ]; then bun install --frozen-lockfile; else pnpm install --frozen-lockfile; fi)
 export VESSEL_ROOT="$PWD/../Vessel-HQ"
 export VESSEL_GO="$(command -v go)"
 
