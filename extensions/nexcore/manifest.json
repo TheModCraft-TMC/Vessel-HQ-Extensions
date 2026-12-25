@@ -1,0 +1,44 @@
+{
+  "id": "nexcore",
+  "name": "NexCore",
+  "version": "0.1.0",
+  "description": "Deploy and watch NexCore master, builder and replica stacks: build each push once, serve it from every replica.",
+  "apiVersion": "v1",
+  "packageDigest": "sha256:1fe503fab105728234caa30ef4b4684f274837372c85a0ff8d4453572a7fb1ac",
+  "permissions": [
+    {
+      "capability": "ui.native",
+      "environmentIds": []
+    },
+    {
+      "capability": "stacks.compose.deploy",
+      "environmentIds": [
+        1
+      ],
+      "labelPrefixes": [
+        "nexcore."
+      ],
+      "publishPorts": true
+    },
+    {
+      "capability": "stacks.labels.read",
+      "environmentIds": [
+        1
+      ],
+      "ownedStacks": true,
+      "labelPrefixes": [
+        "nexcore."
+      ]
+    }
+  ],
+  "ui": {
+    "entry": "ui/index.tsx",
+    "slots": [
+      {
+        "id": "nexcore",
+        "title": "NexCore",
+        "slot": "extension.page"
+      }
+    ]
+  }
+}
