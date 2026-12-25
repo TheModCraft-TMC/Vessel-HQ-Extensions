@@ -1,7 +1,9 @@
 name: Set up pinned Vessel HQ
 description: >-
   Checks out Vessel-HQ at the commit in vessel-ref into ./vessel, requires that
-  commit to be part of Vessel-HQ develop, and installs its frontend dependencies and the Go toolchain for service packages.
+  commit to be part of Vessel-HQ develop, and installs its frontend dependencies
+  (with Bun or pnpm, whichever lockfile the commit has) and the Go toolchain for
+  service packages.
 
 runs:
   using: composite
@@ -31,18 +33,56 @@ runs:
           echo "vessel-ref $REF is not an ancestor of TheModCraft-TMC/Vessel-HQ develop" >&2
           exit 1
         fi
-    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+    # Vessel moves from pnpm to Bun (Vessel-HQ #409). Use whichever lockfile the
+    # pinned commit has, so vessel-ref can be bumped across the switch.
+    - name: Detect the Vessel package manager
+      id: pm
+      shell: bash
+      run: |
+        if [[ -f vessel/bun.lock ]]; then
+          echo "name=bun" >> "$GITHUB_OUTPUT"
+        elif [[ -f vessel/pnpm-lock.yaml ]]; then
+          echo "name=pnpm" >> "$GITHUB_OUTPUT"
+        else
+          echo "The pinned Vessel commit has neither bun.lock nor pnpm-lock.yaml" >&2
+          exit 1
+        fi
+    # pnpm must be on PATH before setup-node can cache its store.
+    - if: steps.pm.outputs.name == 'pnpm'
+      uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       with:
         package_json_file: vessel/package.json
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+    - if: steps.pm.outputs.name == 'pnpm'
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version-file: vessel/.node-version
         cache: pnpm
         cache-dependency-path: vessel/pnpm-lock.yaml
-    - name: Install Vessel frontend dependencies
+    - if: steps.pm.outputs.name == 'pnpm'
+      name: Install Vessel frontend dependencies (pnpm)
       shell: bash
       working-directory: vessel
       run: pnpm install --frozen-lockfile
+    # Node still runs Vitest, TypeScript, Storybook and the trusted builder.
+    - if: steps.pm.outputs.name == 'bun'
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version-file: vessel/.node-version
+    - if: steps.pm.outputs.name == 'bun'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: vessel/package.json
+    - if: steps.pm.outputs.name == 'bun'
+      name: Cache Bun downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('vessel/bun.lock') }}
+    - if: steps.pm.outputs.name == 'bun'
+      name: Install Vessel frontend dependencies (Bun)
+      shell: bash
+      working-directory: vessel
+      run: bun install --frozen-lockfile --ignore-scripts
     - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
       with:
         go-version-file: extensions/environment-summary-service/backend-src/go.mod
