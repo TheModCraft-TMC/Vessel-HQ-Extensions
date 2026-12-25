@@ -1,6 +1,7 @@
 import {
   buildStack,
   defaultConfig,
+  normalizeRepository,
   parseBuildTargets,
   parseConfigLabel,
   validate,
@@ -140,4 +141,24 @@ it('rejects values Vessel or NexCore would refuse', () => {
   );
   // The defaults need input before they are valid, except the channel.
   expect(validate(defaultConfig('replica')).length).toBeGreaterThan(0);
+});
+
+describe('normalizeRepository', () => {
+  it.each([
+    ['https://github.com/Owner/Repo.git', 'owner/repo'],
+    ['http://github.com/owner/repo/', 'owner/repo'],
+    ['git@github.com:owner/repo.git', 'owner/repo'],
+    ['ssh://git@github.com/owner/repo', 'owner/repo'],
+    ['github.com/owner/repo', 'owner/repo'],
+    ['  /owner/repo//  ', 'owner/repo'],
+  ])('normalizes %s', (input, expected) => {
+    expect(normalizeRepository(input)).toBe(expected);
+  });
+
+  it.each(['https://gitlab.com/owner/repo', 'owner', 'owner/../repo', '/'.repeat(5000) + 'x'])(
+    'rejects %s',
+    (input) => {
+      expect(normalizeRepository(input)).toBe('');
+    }
+  );
 });

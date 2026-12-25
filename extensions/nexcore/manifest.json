@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Deploy and watch NexCore master, builder and replica stacks: build each push once, serve it from every replica.",
   "apiVersion": "v1",
-  "packageDigest": "sha256:2a23b78f875a1c0e3ab2c3cc8b909f4c2d889fe8cdcf2c5a41dd434c67ef714b",
+  "packageDigest": "sha256:1fe503fab105728234caa30ef4b4684f274837372c85a0ff8d4453572a7fb1ac",
   "permissions": [
     {
       "capability": "ui.native",

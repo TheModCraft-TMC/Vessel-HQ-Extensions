@@ -89,24 +89,20 @@ const SECRET_DESCRIPTIONS = {
 } as const;
 type SecretName = keyof typeof SECRET_DESCRIPTIONS;
 
+const githubPrefix = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https?:\/\/github\.com\/|github\.com\/)/i;
+
+function trimSlashes(value: string) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '/') start += 1;
+  while (end > start && value[end - 1] === '/') end -= 1;
+  return value.slice(start, end);
+}
+
 export function normalizeRepository(value: string) {
-  let repository = value.trim();
-  for (const prefix of [
-    'git@github.com:',
-    'ssh://git@github.com/',
-    'https://github.com/',
-    'http://github.com/',
-    'github.com/',
-  ]) {
-    if (repository.toLowerCase().startsWith(prefix)) {
-      repository = repository.slice(prefix.length);
-      break;
-    }
-  }
-  repository = repository
-    .replace(/\.git$/i, '')
-    .replace(/^\/+|\/+$/g, '')
-    .toLowerCase();
+  const repository = trimSlashes(
+    value.trim().replace(githubPrefix, '').replace(/\.git$/i, '')
+  ).toLowerCase();
   return repositoryPattern.test(repository) && !repository.includes('..')
     ? repository
     : '';
