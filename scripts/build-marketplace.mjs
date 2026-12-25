@@ -12,6 +12,7 @@ const categories = {
   'stack-network-overview': 'Networking',
   'stack-gitops': 'GitOps',
   'stack-image-updates': 'Images',
+  nexcore: 'Delivery',
   'environment-summary': 'Environment',
   'environment-summary-service': 'Environment',
   'persistent-notes': 'Utilities',
