@@ -241,7 +241,10 @@ it('runs a new master and its builders on different environments', async () => {
 
   await user.type(screen.getByLabelText('Stack name'), 'nexcore-b');
   await user.type(screen.getByLabelText(/Build targets/), 'owner/site');
-  await user.click(screen.getByLabelText('In their own stack'));
+  await user.selectOptions(
+    screen.getByLabelText('Where builders run'),
+    'other'
+  );
   await user.selectOptions(screen.getByLabelText('Builders environment'), '5');
   await user.type(
     screen.getByLabelText(/Master URL for builders/),
@@ -264,6 +267,23 @@ it('runs a new master and its builders on different environments', async () => {
   expect(
     await screen.findByText(/Creating builders stack nexcore-b-builders/)
   ).toBeVisible();
+});
+
+it('deploys a builders stack picked from the role dropdown', async () => {
+  const user = userEvent.setup();
+  const { props } = withMaster();
+  render(<NexCorePage {...props} />);
+  await screen.findByText('2 NexCore stacks.');
+
+  await user.selectOptions(screen.getByLabelText('Role'), 'builders');
+  expect(screen.getByLabelText('Stack name')).toHaveAttribute(
+    'placeholder',
+    'nexcore-builders'
+  );
+  expect(screen.getByLabelText('node')).toBeChecked();
+  expect(screen.getByLabelText('Builders per kind')).toBeVisible();
+  expect(screen.getByLabelText('Master URL')).toBeVisible();
+  expect(screen.queryByLabelText('Where builders run')).not.toBeInTheDocument();
 });
 
 describe('repositories page', () => {
@@ -346,7 +366,7 @@ it('prefills a replica from the repositories page link', async () => {
   const { props } = fixture();
   render(<NexCorePage {...props} slot="stacks" />);
   await screen.findByText('1 NexCore stack.');
-  expect(screen.getByLabelText('Replica')).toBeChecked();
+  expect(screen.getByLabelText('Role')).toHaveValue('replica');
   expect(screen.getByLabelText('Repository')).toHaveValue('owner/docs');
   expect(screen.getByLabelText('Master URL')).toHaveValue(
     'https://nexcore.example.com'
