@@ -399,6 +399,10 @@ function AutomationPolicy({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const webhookId = useId();
+  // Backups leave webhook URLs out: after a restore the target is entered again.
+  const needsWebhook =
+    !policy?.notifyConfigured && !!policy?.notifyNeedsConfiguration;
+  const storedWebhook = !!policy?.notifyConfigured || needsWebhook;
   const typed = webhookTarget(removeWebhook ? '' : webhook);
   const target = typed.value || '';
   const canSave = validInterval(interval) && !typed.invalid;
@@ -495,6 +499,14 @@ function AutomationPolicy({
           </label>
         </div>
         <div className={styles.field}>
+          {needsWebhook && (
+            <p role="alert">
+              Alerts need configuration. This schedule sent webhook alerts, but
+              its URL is not kept in backups. Enter the webhook URL again, or
+              remove the webhook to turn alerts off. No alerts are sent until
+              then.
+            </p>
+          )}
           <label htmlFor={`${webhookId}-url`}>Notification webhook</label>
           <input
             id={`${webhookId}-url`}
@@ -511,7 +523,9 @@ function AutomationPolicy({
             placeholder={
               policy?.notifyConfigured
                 ? 'Enter a new URL to replace the stored one'
-                : 'https://hooks.example.com/…'
+                : needsWebhook
+                  ? 'Enter the webhook URL again'
+                  : 'https://hooks.example.com/…'
             }
             value={webhook}
             disabled={removeWebhook}
@@ -525,10 +539,12 @@ function AutomationPolicy({
           <p id={`${webhookId}-help`} className={styles.help}>
             {policy?.notifyConfigured
               ? 'Webhook: configured. Scheduled checks send one notification per new image digest; the stored URL is not shown.'
-              : 'Webhook: not configured. Optional: scheduled checks send one notification per new image digest to a public http or https URL.'}
+              : needsWebhook
+                ? 'Webhook: needs its URL again after a restore. Scheduled checks send one notification per new image digest to a public http or https URL.'
+                : 'Webhook: not configured. Optional: scheduled checks send one notification per new image digest to a public http or https URL.'}
           </p>
         </div>
-        {policy?.notifyConfigured && (
+        {storedWebhook && (
           <label>
             <input
               type="checkbox"
