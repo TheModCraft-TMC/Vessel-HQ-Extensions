@@ -1,10 +1,10 @@
 {
   "id": "nexcore",
   "name": "NexCore",
-  "version": "0.1.0",
-  "description": "Deploy and watch NexCore master, builder and replica stacks: build each push once, serve it from every replica.",
+  "version": "0.2.0",
+  "description": "Deploy and watch NexCore master, builder and replica stacks, and manage the repositories they build, from App Delivery.",
   "apiVersion": "v1",
-  "packageDigest": "sha256:1fe503fab105728234caa30ef4b4684f274837372c85a0ff8d4453572a7fb1ac",
+  "packageDigest": "sha256:3ada087aa75a7813f7ff8a7b792ee8997930282f2bb8392c33e853fe63054477",
   "permissions": [
     {
       "capability": "ui.native",
@@ -12,32 +12,35 @@
     },
     {
       "capability": "stacks.compose.deploy",
-      "environmentIds": [
-        1
-      ],
+      "environmentIds": [],
       "labelPrefixes": [
         "nexcore."
       ],
-      "publishPorts": true
+      "publishPorts": true,
+      "anyEnvironment": true
     },
     {
       "capability": "stacks.labels.read",
-      "environmentIds": [
-        1
-      ],
+      "environmentIds": [],
       "ownedStacks": true,
       "labelPrefixes": [
         "nexcore."
-      ]
+      ],
+      "anyEnvironment": true
     }
   ],
   "ui": {
     "entry": "ui/index.tsx",
     "slots": [
       {
-        "id": "nexcore",
+        "id": "stacks",
         "title": "NexCore",
-        "slot": "extension.page"
+        "slot": "app-delivery.page"
+      },
+      {
+        "id": "repositories",
+        "title": "NexCore repositories",
+        "slot": "app-delivery.page"
       }
     ]
   }
