@@ -343,7 +343,7 @@ export function StacksPage({
         env: file.env,
       });
     } catch (cause) {
-      throw new Error(deployError(cause, file.publishesPorts));
+      throw new Error(deployError(cause, file.publishesPorts), { cause });
     }
   }
 
@@ -399,9 +399,9 @@ export function StacksPage({
         <div>
           <h2>NexCore</h2>
           <p className={styles.help}>
-            Build each push once and serve it from every replica. GitHub webhooks
-            reach the master, builders turn source into signed packages, and
-            replicas swap them in.
+            Build each push once and serve it from every replica. GitHub
+            webhooks reach the master, builders turn source into signed
+            packages, and replicas swap them in.
           </p>
         </div>
         <button
@@ -670,8 +670,8 @@ export function StacksPage({
                     }
                   />
                   <span className={styles.help}>
-                    How the builders reach the master, usually its public
-                    HTTPS address.
+                    How the builders reach the master, usually its public HTTPS
+                    address.
                   </span>
                 </label>
               </div>
@@ -785,7 +785,9 @@ export function StacksPage({
                 disabled={busy}
                 onChange={(event) => update({ sitePort: event.target.value })}
               />
-              <span className={styles.help}>Leave empty to publish nothing.</span>
+              <span className={styles.help}>
+                Leave empty to publish nothing.
+              </span>
             </label>
           </>
         )}

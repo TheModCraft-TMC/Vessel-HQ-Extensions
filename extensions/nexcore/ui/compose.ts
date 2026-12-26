@@ -89,7 +89,8 @@ const SECRET_DESCRIPTIONS = {
 } as const;
 type SecretName = keyof typeof SECRET_DESCRIPTIONS;
 
-const githubPrefix = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https?:\/\/github\.com\/|github\.com\/)/i;
+const githubPrefix =
+  /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https?:\/\/github\.com\/|github\.com\/)/i;
 
 function trimSlashes(value: string) {
   let start = 0;
@@ -101,7 +102,10 @@ function trimSlashes(value: string) {
 
 export function normalizeRepository(value: string) {
   const repository = trimSlashes(
-    value.trim().replace(githubPrefix, '').replace(/\.git$/i, '')
+    value
+      .trim()
+      .replace(githubPrefix, '')
+      .replace(/\.git$/i, '')
   ).toLowerCase();
   return repositoryPattern.test(repository) && !repository.includes('..')
     ? repository
@@ -136,6 +140,8 @@ function validPort(port: number | undefined) {
     port === undefined || (Number.isInteger(port) && port >= 1 && port <= 65535)
   );
 }
+
+const MAX_CONFIG_BYTES = 4000;
 
 /** Returns problems in the order the form shows its fields. Empty means valid. */
 export function validate(config: StackConfig): string[] {
@@ -194,8 +200,6 @@ export function validate(config: StackConfig): string[] {
     );
   return problems;
 }
-
-const MAX_CONFIG_BYTES = 4000;
 
 const stackNamePattern = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
@@ -277,12 +281,14 @@ function footer(volumes: string[]) {
 }
 
 /** Compose file and variables for one stack. Call `validate` first. */
-export function buildStack(config: StackConfig): StackFile {
+export function buildStack(input: StackConfig): StackFile {
+  const config: StackConfig =
+    input.role === 'replica'
+      ? { ...input, repository: normalizeRepository(input.repository) }
+      : input;
   const lines = ['services:'];
   let env: ComposeEnvEntry[];
   let publishesPorts = false;
-  if (config.role === 'replica')
-    config = { ...config, repository: normalizeRepository(config.repository) };
   const meta = configLabel(config);
   switch (config.role) {
     case 'master': {

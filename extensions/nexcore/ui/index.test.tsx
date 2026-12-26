@@ -178,9 +178,7 @@ it('reports a cancelled review and invalid build targets', async () => {
 });
 
 it('asks for the grants when the host provides no Compose API', () => {
-  render(
-    <NexCorePage storage={{ read: vi.fn(), write: vi.fn() }} />
-  );
+  render(<NexCorePage storage={{ read: vi.fn(), write: vi.fn() }} />);
   expect(screen.getByRole('status')).toHaveTextContent(
     'needs the Compose deployment and label read grants'
   );
@@ -258,7 +256,10 @@ it('runs a new master and its builders on different environments', async () => {
   );
   expect(master).toMatchObject({ environmentId: 3, name: 'nexcore-b' });
   expect(master.stackFileContent).not.toContain('builder-');
-  expect(builders).toMatchObject({ environmentId: 5, name: 'nexcore-b-builders' });
+  expect(builders).toMatchObject({
+    environmentId: 5,
+    name: 'nexcore-b-builders',
+  });
   expect(builders.stackFileContent).toContain('builder-node-1:');
   expect(builders.env).toContainEqual({
     name: 'MASTER_URL',
@@ -291,7 +292,9 @@ describe('repositories page', () => {
     const { props } = withMaster();
     render(<NexCorePage {...props} slot="repositories" />);
     const site = await screen.findByRole('row', { name: /owner\/site@main/ });
-    expect(within(site).getByRole('link', { name: 'shop-site' })).toHaveAttribute(
+    expect(
+      within(site).getByRole('link', { name: 'shop-site' })
+    ).toHaveAttribute(
       'href',
       '/5/docker/stacks/shop-site?id=7&type=2&regular=true'
     );
@@ -325,7 +328,11 @@ describe('repositories page', () => {
 
     await waitFor(() => expect(compose.deploy).toHaveBeenCalledTimes(1));
     const input = compose.deploy.mock.calls[0][0] as ComposeDeployInput;
-    expect(input).toMatchObject({ environmentId: 3, stackId: 6, name: 'nexcore' });
+    expect(input).toMatchObject({
+      environmentId: 3,
+      stackId: 6,
+      name: 'nexcore',
+    });
     expect(input.env).toContainEqual({
       name: 'BUILD_TARGETS',
       value: 'owner/site@main,owner/docs@main,owner/api@main',
