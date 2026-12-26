@@ -69,6 +69,10 @@ and link-local addresses are refused. Payload, retries and delivery limits are
 described in
 [Vessel's native extension docs](https://github.com/TheModCraft-TMC/Vessel-HQ/blob/develop/docs/native-extensions.md#image-update-notifications).
 
+Backups leave webhook URLs out. After a restore, a schedule that had one shows
+**Alerts need configuration** and sends nothing until you enter the URL again
+or choose **Remove webhook**.
+
 The development manifest targets environment 1 / stack 1. Adjust and review its
 explicit `stacks.images.read`, `stacks.images.update`,
 `stacks.images.configure` and `stacks.images.auto-update` grants before use.

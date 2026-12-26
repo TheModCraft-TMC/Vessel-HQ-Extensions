@@ -352,6 +352,44 @@ it('keeps the stored webhook when no URL is typed and can remove it', async () =
   );
 });
 
+it('asks for the webhook URL again after a restore and can turn alerts off', async () => {
+  const invoke = mockHost(() => ({
+    ...snapshot,
+    automation: { ...automation, notifyNeedsConfiguration: true },
+  }));
+  render(<Extension context={stackContext} invoke={invoke} />);
+  expect(await screen.findByText(/Alerts need configuration/)).toBeVisible();
+  expect(screen.getByText(/needs its URL again after a restore/)).toBeVisible();
+  expect(screen.getByLabelText('Notification webhook')).toHaveAttribute(
+    'placeholder',
+    'Enter the webhook URL again'
+  );
+  await userEvent.click(screen.getByLabelText('Remove webhook'));
+  await saveSchedule();
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      'stacks.images.configure',
+      expect.objectContaining({
+        automation: expect.objectContaining({ notifyWebhookUrl: '' }),
+      })
+    )
+  );
+});
+
+it('does not ask for the URL when a webhook is stored', async () => {
+  const invoke = mockHost(() => ({
+    ...snapshot,
+    automation: {
+      ...automation,
+      notifyConfigured: true,
+      notifyNeedsConfiguration: true,
+    },
+  }));
+  render(<Extension context={stackContext} invoke={invoke} />);
+  expect(await screen.findByText(/Webhook: configured/)).toBeVisible();
+  expect(screen.queryByText(/Alerts need configuration/)).toBeNull();
+});
+
 it('explains a refused webhook URL without showing it', async () => {
   const invoke = mockHost(() => snapshot, {
     'stacks.images.configure': () => Promise.reject(hostError(400)),

@@ -21,10 +21,12 @@ export default function PersistentNotes({ storage }: NativeExtensionProps) {
     void storage
       .read()
       .then((note) => {
-        if (disposed) return;
-        setSaved(note);
-        setText(note.text);
-        setMessage('Notes loaded.');
+        if (!disposed) {
+          setSaved(note);
+          setText(note.text);
+          setMessage('Notes loaded.');
+        }
+        return undefined;
       })
       .catch((error: unknown) => {
         if (!disposed)
