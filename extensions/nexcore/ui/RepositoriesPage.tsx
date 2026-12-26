@@ -19,6 +19,10 @@ import {
 } from './data';
 import styles from './index.module.css';
 
+function keyOf(row: StackRow) {
+  return `${row.stack.environmentId}-${row.stack.id}`;
+}
+
 /** The stacks page of this package, under App Delivery. */
 export const STACKS_PAGE = '/apps/nexcore/stacks';
 
@@ -77,7 +81,6 @@ export function RepositoriesPage({
 
   const masters = rows.filter(isMaster);
   const replicas = rows.filter(isReplica);
-  const keyOf = (row: StackRow) => `${row.stack.environmentId}-${row.stack.id}`;
   const master = masters.find((row) => keyOf(row) === masterKey) ?? masters[0];
   const targets = master?.config.buildTargets ?? [];
   const parsed = parseBuildTargets(adding);

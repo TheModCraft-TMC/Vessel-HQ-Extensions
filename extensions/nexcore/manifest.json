@@ -1,10 +1,10 @@
 {
   "id": "nexcore",
   "name": "NexCore",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Deploy and watch NexCore master, builder and replica stacks, and manage the repositories they build, from App Delivery.",
   "apiVersion": "v1",
-  "packageDigest": "sha256:3ada087aa75a7813f7ff8a7b792ee8997930282f2bb8392c33e853fe63054477",
+  "packageDigest": "sha256:ef46e97da144117fda714ce291785e6e2f492bb8dd7bb9aec23d25ba51fe2ccc",
   "permissions": [
     {
       "capability": "ui.native",

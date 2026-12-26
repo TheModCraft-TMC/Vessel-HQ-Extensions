@@ -47,6 +47,12 @@ const ROLE_HELP: Record<Role, string> = {
 /** Where a new master's builders run. */
 type BuilderPlacement = 'same' | 'other' | 'none';
 
+const BUILDER_PLACEMENTS: ReadonlyArray<readonly [BuilderPlacement, string]> = [
+  ['same', 'With the master'],
+  ['other', 'In their own stack'],
+  ['none', 'None for now'],
+];
+
 interface Editing {
   stackId: number;
   environmentId: number;
@@ -337,7 +343,7 @@ export function StacksPage({
         env: file.env,
       });
     } catch (cause) {
-      throw new Error(deployError(cause, file.publishesPorts));
+      throw new Error(deployError(cause, file.publishesPorts), { cause });
     }
   }
 
@@ -393,9 +399,9 @@ export function StacksPage({
         <div>
           <h2>NexCore</h2>
           <p className={styles.help}>
-            Build each push once and serve it from every replica. GitHub webhooks
-            reach the master, builders turn source into signed packages, and
-            replicas swap them in.
+            Build each push once and serve it from every replica. GitHub
+            webhooks reach the master, builders turn source into signed
+            packages, and replicas swap them in.
           </p>
         </div>
         <button
@@ -496,25 +502,23 @@ export function StacksPage({
         </h3>
 
         {!editing && (
-          <fieldset className={styles.group}>
-            <legend>Role</legend>
-            <div className={styles.row}>
-              {ROLES.map((role) => (
-                <label key={role}>
-                  <input
-                    type="radio"
-                    name={`${id}-role`}
-                    value={role}
-                    checked={fields.role === role}
-                    disabled={busy}
-                    onChange={() => startNew(role)}
-                  />{' '}
-                  {ROLE_TITLES[role]}
-                </label>
-              ))}
-            </div>
+          <div className={styles.group}>
+            <label className={styles.field}>
+              Role
+              <select
+                value={fields.role}
+                disabled={busy}
+                onChange={(event) => startNew(event.target.value as Role)}
+              >
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_TITLES[role]}
+                  </option>
+                ))}
+              </select>
+            </label>
             <p className={styles.help}>{ROLE_HELP[fields.role]}</p>
-          </fieldset>
+          </div>
         )}
 
         {!editing && (
@@ -610,28 +614,23 @@ export function StacksPage({
 
         {fields.role === 'master' && !editing && (
           <fieldset className={styles.group}>
-            <legend>Where builders run</legend>
-            <div className={styles.row}>
-              {(
-                [
-                  ['same', 'With the master'],
-                  ['other', 'In their own stack'],
-                  ['none', 'None for now'],
-                ] as const
-              ).map(([value, label]) => (
-                <label key={value}>
-                  <input
-                    type="radio"
-                    name={`${id}-placement`}
-                    value={value}
-                    checked={fields.placement === value}
-                    disabled={busy}
-                    onChange={() => update({ placement: value })}
-                  />{' '}
-                  {label}
-                </label>
-              ))}
-            </div>
+            <legend>Builders</legend>
+            <label className={styles.field}>
+              Where builders run
+              <select
+                value={fields.placement}
+                disabled={busy}
+                onChange={(event) =>
+                  update({ placement: event.target.value as BuilderPlacement })
+                }
+              >
+                {BUILDER_PLACEMENTS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <p className={styles.help}>
               {fields.placement === 'same'
                 ? 'Builders run in the master stack, on the master environment.'
@@ -671,8 +670,8 @@ export function StacksPage({
                     }
                   />
                   <span className={styles.help}>
-                    How the builders reach the master, usually its public
-                    HTTPS address.
+                    How the builders reach the master, usually its public HTTPS
+                    address.
                   </span>
                 </label>
               </div>
@@ -786,7 +785,9 @@ export function StacksPage({
                 disabled={busy}
                 onChange={(event) => update({ sitePort: event.target.value })}
               />
-              <span className={styles.help}>Leave empty to publish nothing.</span>
+              <span className={styles.help}>
+                Leave empty to publish nothing.
+              </span>
             </label>
           </>
         )}

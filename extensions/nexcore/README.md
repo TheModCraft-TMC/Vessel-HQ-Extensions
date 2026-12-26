@@ -15,8 +15,9 @@ The extension adds two pages under **App Delivery** in Vessel's sidebar:
   review, keeping its stored secrets. **Deploy a replica** opens the NexCore page
   with a replica for that repository filled in; replicas stay stacks you deploy.
 
-When you deploy a new master, choose where its builders run: **With the master**
-(same stack and environment), **In their own stack** on an environment you pick,
+Pick the stack to deploy from the **Role** dropdown: Master, Builders or Replica.
+When you deploy a new master, choose in **Where builders run**: **With the master**
+(same stack and environment), **In their own stack** on an environment you pick from **Builders environment**,
 with the URL the builders use to reach the master (Vessel then reviews both
 stacks), or **None for now**. Secrets (`MASTER_TOKEN`, `BUILDER_TOKEN`, `WEBHOOK_SECRET`,
 `GITHUB_TOKEN`, `RELEASE_SIGNING_KEY`) are typed in that dialog and never reach

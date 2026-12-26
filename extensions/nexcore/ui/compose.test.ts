@@ -56,7 +56,9 @@ it('builds a master with local builders inside the extension Compose profile', (
     /docker\.sock|profiles:|&|\*|privileged|network_mode/
   );
   // Variables appear only in environment values.
-  for (const line of stackFileContent.split('\n').filter((l) => l.includes('$')))
+  for (const line of stackFileContent
+    .split('\n')
+    .filter((l) => l.includes('$')))
     expect(line).toMatch(/^ {6}[A-Z_]+: "\$\{[A-Z_]+:\?required\}"$/);
   expect(env.filter((e) => e.secret).map((e) => e.name)).toEqual([
     'MASTER_TOKEN',
@@ -134,7 +136,10 @@ it('rejects values Vessel or NexCore would refuse', () => {
   expect(
     validate({
       ...master,
-      buildTargets: Array.from({ length: 200 }, (_, i) => `owner/site-${i}@main`),
+      buildTargets: Array.from(
+        { length: 200 },
+        (_, i) => `owner/site-${i}@main`
+      ),
     })
   ).toContain(
     'These settings are too long to store on the stack. Use fewer build targets.'
@@ -155,10 +160,12 @@ describe('normalizeRepository', () => {
     expect(normalizeRepository(input)).toBe(expected);
   });
 
-  it.each(['https://gitlab.com/owner/repo', 'owner', 'owner/../repo', '/'.repeat(5000) + 'x'])(
-    'rejects %s',
-    (input) => {
-      expect(normalizeRepository(input)).toBe('');
-    }
-  );
+  it.each([
+    'https://gitlab.com/owner/repo',
+    'owner',
+    'owner/../repo',
+    '/'.repeat(5000) + 'x',
+  ])('rejects %s', (input) => {
+    expect(normalizeRepository(input)).toBe('');
+  });
 });

@@ -178,9 +178,7 @@ it('reports a cancelled review and invalid build targets', async () => {
 });
 
 it('asks for the grants when the host provides no Compose API', () => {
-  render(
-    <NexCorePage storage={{ read: vi.fn(), write: vi.fn() }} />
-  );
+  render(<NexCorePage storage={{ read: vi.fn(), write: vi.fn() }} />);
   expect(screen.getByRole('status')).toHaveTextContent(
     'needs the Compose deployment and label read grants'
   );
@@ -241,7 +239,10 @@ it('runs a new master and its builders on different environments', async () => {
 
   await user.type(screen.getByLabelText('Stack name'), 'nexcore-b');
   await user.type(screen.getByLabelText(/Build targets/), 'owner/site');
-  await user.click(screen.getByLabelText('In their own stack'));
+  await user.selectOptions(
+    screen.getByLabelText('Where builders run'),
+    'other'
+  );
   await user.selectOptions(screen.getByLabelText('Builders environment'), '5');
   await user.type(
     screen.getByLabelText(/Master URL for builders/),
@@ -255,7 +256,10 @@ it('runs a new master and its builders on different environments', async () => {
   );
   expect(master).toMatchObject({ environmentId: 3, name: 'nexcore-b' });
   expect(master.stackFileContent).not.toContain('builder-');
-  expect(builders).toMatchObject({ environmentId: 5, name: 'nexcore-b-builders' });
+  expect(builders).toMatchObject({
+    environmentId: 5,
+    name: 'nexcore-b-builders',
+  });
   expect(builders.stackFileContent).toContain('builder-node-1:');
   expect(builders.env).toContainEqual({
     name: 'MASTER_URL',
@@ -266,12 +270,31 @@ it('runs a new master and its builders on different environments', async () => {
   ).toBeVisible();
 });
 
+it('deploys a builders stack picked from the role dropdown', async () => {
+  const user = userEvent.setup();
+  const { props } = withMaster();
+  render(<NexCorePage {...props} />);
+  await screen.findByText('2 NexCore stacks.');
+
+  await user.selectOptions(screen.getByLabelText('Role'), 'builders');
+  expect(screen.getByLabelText('Stack name')).toHaveAttribute(
+    'placeholder',
+    'nexcore-builders'
+  );
+  expect(screen.getByLabelText('node')).toBeChecked();
+  expect(screen.getByLabelText('Builders per kind')).toBeVisible();
+  expect(screen.getByLabelText('Master URL')).toBeVisible();
+  expect(screen.queryByLabelText('Where builders run')).not.toBeInTheDocument();
+});
+
 describe('repositories page', () => {
   it('lists build targets with the replica stacks that serve them', async () => {
     const { props } = withMaster();
     render(<NexCorePage {...props} slot="repositories" />);
     const site = await screen.findByRole('row', { name: /owner\/site@main/ });
-    expect(within(site).getByRole('link', { name: 'shop-site' })).toHaveAttribute(
+    expect(
+      within(site).getByRole('link', { name: 'shop-site' })
+    ).toHaveAttribute(
       'href',
       '/5/docker/stacks/shop-site?id=7&type=2&regular=true'
     );
@@ -305,7 +328,11 @@ describe('repositories page', () => {
 
     await waitFor(() => expect(compose.deploy).toHaveBeenCalledTimes(1));
     const input = compose.deploy.mock.calls[0][0] as ComposeDeployInput;
-    expect(input).toMatchObject({ environmentId: 3, stackId: 6, name: 'nexcore' });
+    expect(input).toMatchObject({
+      environmentId: 3,
+      stackId: 6,
+      name: 'nexcore',
+    });
     expect(input.env).toContainEqual({
       name: 'BUILD_TARGETS',
       value: 'owner/site@main,owner/docs@main,owner/api@main',
@@ -346,7 +373,7 @@ it('prefills a replica from the repositories page link', async () => {
   const { props } = fixture();
   render(<NexCorePage {...props} slot="stacks" />);
   await screen.findByText('1 NexCore stack.');
-  expect(screen.getByLabelText('Replica')).toBeChecked();
+  expect(screen.getByLabelText('Role')).toHaveValue('replica');
   expect(screen.getByLabelText('Repository')).toHaveValue('owner/docs');
   expect(screen.getByLabelText('Master URL')).toHaveValue(
     'https://nexcore.example.com'
