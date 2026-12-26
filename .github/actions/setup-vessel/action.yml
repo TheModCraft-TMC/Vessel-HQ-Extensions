@@ -53,7 +53,7 @@ runs:
       with:
         package_json_file: vessel/package.json
     - if: steps.pm.outputs.name == 'pnpm'
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version-file: vessel/.node-version
         cache: pnpm
@@ -65,7 +65,7 @@ runs:
       run: pnpm install --frozen-lockfile
     # Node still runs Vitest, TypeScript, Storybook and the trusted builder.
     - if: steps.pm.outputs.name == 'bun'
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       with:
         node-version-file: vessel/.node-version
     - if: steps.pm.outputs.name == 'bun'
